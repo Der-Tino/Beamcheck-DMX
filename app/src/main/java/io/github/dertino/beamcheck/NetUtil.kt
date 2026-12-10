@@ -10,7 +10,13 @@ import java.net.NetworkInterface
 import java.nio.ByteBuffer
 
 /** A local network we can broadcast into. network is null for the phone's own hotspot. */
-data class LocalNet(val network: Network?, val broadcast: InetAddress, val name: String)
+data class LocalNet(
+    val network: Network?,
+    val broadcast: InetAddress,
+    val name: String,
+    /** This phone's own IPv4 address in that network (to recognise our own packets). */
+    val localAddress: InetAddress,
+)
 
 object NetUtil {
 
@@ -31,7 +37,7 @@ object NetUtil {
                 val lp = cm.getLinkProperties(n) ?: continue
                 for (la in lp.linkAddresses) {
                     val addr = la.address as? Inet4Address ?: continue
-                    return LocalNet(n, broadcastOf(addr, la.prefixLength), lp.interfaceName ?: "Wi-Fi")
+                    return LocalNet(n, broadcastOf(addr, la.prefixLength), lp.interfaceName ?: "Wi-Fi", addr)
                 }
             }
         }
@@ -51,7 +57,8 @@ object NetUtil {
             if (!(name.startsWith("wlan") || name.startsWith("ap") || name.startsWith("swlan"))) continue
             for (ia in nif.interfaceAddresses) {
                 val bc = ia.broadcast ?: continue
-                if (ia.address is Inet4Address) return LocalNet(null, bc, name)
+                val addr = ia.address
+                if (addr is Inet4Address) return LocalNet(null, bc, name, addr)
             }
         }
         return null

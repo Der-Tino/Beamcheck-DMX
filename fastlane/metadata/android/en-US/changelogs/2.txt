@@ -1,0 +1,3 @@
+New: Monitor tab – live view of all 512 channels of any universe (DEC/HEX/%), active universes, who is sending (IP, packets/s) and node discovery via ArtPoll.
+Sending only on change plus keep-alive, adjustable max rate and keep-alive interval.
+Option to stop sending when the app leaves the foreground.

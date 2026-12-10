@@ -13,16 +13,25 @@ No fixture library, no patching, no MIDI, no setup wizard. No ads, no tracking, 
 
 ## Features
 
+**Fader tab – send DMX**
 - **Any universe** – full 15-bit Art-Net port address (0–32767)
 - **Any channels** – as many faders as you like, channels 1–512, values 0–255
 - **Zero network setup** – broadcasts into your current Wi-Fi automatically, or sends to a fixed node IP
+- **Light on the network** – packets only go out when a value changes (up to 44 Hz, adjustable) plus a keep-alive (default 1 s, adjustable), all 512 channels in one packet
 - **Works offline** – Wi-Fi without internet (stage routers, node hotspots) works even with mobile data switched on
 - **Hotspot mode** – works when your phone itself is the hotspot
-- **Sends only when you want it** – nothing goes out until you flip *Send*; stops automatically when the app goes to the background
-- **Blackout button**
-- **Remembers** your channels, values and settings
-- **Dark theme** for dark stages
-- English and German UI
+- **Stops by itself** – sending stops when the app leaves the foreground (can be switched off in the settings)
+- **Blackout button**, remembers your channels, values and settings
+
+**Monitor tab – see what's on the network**
+- **Live grid of all 512 channels** of any universe, with level bars and changed values lighting up
+- **DEC / HEX / %** display
+- **Active universes** – every universe currently on the network, tap to view it
+- **Senders** – who is sending which universe, with packets per second. Spots a second controller fighting over your universe instantly
+- **Node discovery** – *Find nodes* sends an ArtPoll and lists every Art-Net device that answers (IP, name, firmware)
+- Hides this phone's own packets by default (switchable)
+
+**General:** dark theme for dark stages, English and German
 
 ## Install
 
@@ -45,14 +54,14 @@ The line under the IP field shows where the app is sending to, e.g. `192.168.1.2
 |---|---|
 | Nothing lights up | **Universe numbering:** Art-Net counts from 0. Some software (e.g. QLC+) shows Art-Net universe 0 as "Universe 1". Try one lower or higher. |
 | Nothing lights up | Is the fixture's DMX start address what you think it is? Channel 1 in the app = DMX address 1. |
-| Values flicker or jump back | Another controller is sending the same universe at the same time. Stop it while testing. |
+| Values flicker or jump back | Another controller is sending the same universe at the same time. Check the *Senders* list in the Monitor tab and stop it while testing. |
 | "No Wi-Fi / local network found" | Your phone isn't connected to a Wi-Fi. Mobile data alone won't work. |
 | Wi-Fi keeps disconnecting | Android may drop Wi-Fi without internet. When asked "Stay connected?", choose *Yes / always*. |
 | Broadcast doesn't arrive | Some networks block broadcasts. Enter the node's IP address instead. |
 
 ## How it works
 
-While *Send* is on, the app sends a full ArtDmx packet (512 channels) about 30 times per second via UDP port 6454. If the same channel appears in several rows, the highest value wins. The socket is bound to your Wi-Fi network explicitly, so packets never try to leave via mobile data.
+While *Send* is on, the app sends a full ArtDmx packet (512 channels) via UDP port 6454 whenever a value changes (limited to the max rate) and repeats it at the keep-alive interval. If the same channel appears in several rows, the highest value wins. The socket is bound to your Wi-Fi network explicitly, so packets never try to leave via mobile data.
 
 Plain Android framework and Kotlin only. No third-party libraries, no Google services, no internet access beyond your local network.
 

@@ -9,7 +9,9 @@ Pick an Art-Net universe, add the channels you need and move the faders. That's 
 <li>Broadcasts into your current Wi-Fi automatically, or sends to a fixed node IP</li>
 <li>Works on Wi-Fi without internet (stage routers, node hotspots), even with mobile data on</li>
 <li>Works when your phone itself is the hotspot</li>
-<li>Sends only while "Send" is switched on, stops when the app is in the background</li>
+<li>Sends only on change plus a keep-alive (both adjustable), stops when the app leaves the foreground</li>
+<li>Monitor tab: live view of all 512 channels of any universe (DEC/HEX/%), active universes, senders with packets per second</li>
+<li>Node discovery via ArtPoll (IP, name, firmware)</li>
 <li>Blackout button</li>
 <li>Remembers your channels and settings</li>
 <li>Dark theme for dark stages</li>
