@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Beamcheck DMX</string>
+    <string name="universe">Universe</string>
+    <string name="send">Send</string>
+    <string name="target_hint">Target IP (empty = broadcast)</string>
+    <string name="target_info">Sending to %1$s via %2$s</string>
+    <string name="no_network">No Wi-Fi / local network found</string>
+    <string name="invalid_ip">Invalid IP address</string>
+    <string name="channel_hint">Ch</string>
+    <string name="add_channel">+ Channel</string>
+    <string name="blackout">Blackout</string>
+    <string name="remove">Remove channel</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="universe">Universe</string>
+    <string name="send">Senden</string>
+    <string name="target_hint">Ziel-IP (leer = Broadcast)</string>
+    <string name="target_info">Sendet an %1$s über %2$s</string>
+    <string name="no_network">Kein WLAN / lokales Netz gefunden</string>
+    <string name="invalid_ip">Ungültige IP-Adresse</string>
+    <string name="channel_hint">Ch</string>
+    <string name="add_channel">+ Kanal</string>
+    <string name="blackout">Blackout</string>
+    <string name="remove">Kanal entfernen</string>
+</resources>

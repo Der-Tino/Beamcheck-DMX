@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Dark theme: easy on the eyes on a dark stage -->
+    <style name="AppTheme" parent="android:Theme.Material">
+        <item name="android:colorAccent">#FFB300</item>
+        <item name="android:colorPrimary">#1E1E1E</item>
+        <item name="android:colorPrimaryDark">#000000</item>
+    </style>
+
+    <color name="ic_background">#121212</color>
+</resources>

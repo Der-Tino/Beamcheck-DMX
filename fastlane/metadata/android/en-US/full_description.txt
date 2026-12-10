@@ -1,0 +1,24 @@
+Beamcheck DMX turns your phone into a pocket test desk for DMX lighting.
+
+Pick an Art-Net universe, add the channels you need and move the faders. That's it. No fixture library, no patching, no MIDI, no setup wizard. Built for quickly checking whether a lamp, fog machine or Art-Net node actually responds.
+
+<b>Features</b>
+<ul>
+<li>Any Art-Net universe (0–32767)</li>
+<li>Any number of channel faders (channels 1–512, values 0–255)</li>
+<li>Broadcasts into your current Wi-Fi automatically, or sends to a fixed node IP</li>
+<li>Works on Wi-Fi without internet (stage routers, node hotspots), even with mobile data on</li>
+<li>Works when your phone itself is the hotspot</li>
+<li>Sends only while "Send" is switched on, stops when the app is in the background</li>
+<li>Blackout button</li>
+<li>Remembers your channels and settings</li>
+<li>Dark theme for dark stages</li>
+<li>English and German</li>
+</ul>
+
+<b>Free and open source</b>
+No ads, no tracking, no account, no internet access beyond your local network. Licensed under GPL-3.0-or-later.
+
+Note: Art-Net counts universes from 0. Some lighting software shows Art-Net universe 0 as "Universe 1".
+
+Art-Net™ Designed by and Copyright Artistic Licence Holdings Ltd.
