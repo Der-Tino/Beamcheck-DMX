@@ -67,7 +67,9 @@ Plain Android framework and Kotlin only. No third-party libraries, no Google ser
 
 ## Build
 
-Every push is built by GitHub Actions; the APK is available under *Actions → latest run → Artifacts*. Pushing a tag like `v1.0.0` attaches the APK to a GitHub release.
+Every push is built by GitHub Actions; the APK is available under *Actions → latest run → Artifacts*.
+
+**Releasing:** bump `versionCode` and `versionName` in `app/build.gradle.kts`, add `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt` and push to `main`. The workflow creates the release `v<versionName>` with the APK attached by itself.
 
 Local build (JDK 17 and Android SDK required):
 
