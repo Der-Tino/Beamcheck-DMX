@@ -14,6 +14,9 @@ import java.net.SocketTimeoutException
  * - the latest 512 channel values per universe (ArtDmx)
  * - who is sending what (source IP + universe, packets per second)
  * - nodes that answered an ArtPoll (ArtPollReply)
+ * - per sender and universe: its own 512 values plus a memory of every channel that has been
+ *   above 0 since the last clear (for the Tinotronix scope). This runs in the receive thread,
+ *   so it keeps collecting while no view is looking.
  *
  * The UI reads snapshots via [snapshot]; nothing here touches views.
  */
@@ -21,6 +24,16 @@ class ArtNetMonitor {
 
     data class Source(val ip: String, val universe: Int, val packetsPerSecond: Int, val ageMs: Long, val own: Boolean)
     data class Node(val ip: String, val shortName: String, val longName: String, val firmware: String)
+
+    /** One sender's universe, as the scope shows it. */
+    class SourceData(
+        val ip: String,
+        val universe: Int,
+        val data: ByteArray,          // 512 values
+        val len: Int,                 // channels actually sent
+        val seen: BooleanArray,       // was above 0 since the last clear
+        val active: Boolean,          // data within the last 2 s (LINK lamp)
+    )
     data class Snapshot(
         val universeData: ByteArray?,     // 512 values of the watched universe, null = nothing received yet
         val universeAgeMs: Long,          // ms since last packet for the watched universe
@@ -41,6 +54,9 @@ class ArtNetMonitor {
     var onError: ((message: String, fatal: Boolean) -> Unit)? = null
 
     private class SourceStats(val ip: String, val universe: Int, val own: Boolean) {
+        val data = ByteArray(ArtNetSender.DMX_CHANNELS)
+        val seen = BooleanArray(ArtNetSender.DMX_CHANNELS)
+        var len = 0
         var lastSeen = 0L
         var windowStart = 0L
         var windowCount = 0
@@ -78,6 +94,30 @@ class ArtNetMonitor {
     fun clear() {
         synchronized(lock) {
             universes.clear(); universeSeen.clear(); sources.clear(); nodes.clear()
+        }
+    }
+
+    /** Forgets which channels have been on (all senders, or one "ip/universe" key). */
+    fun clearMemory(key: String? = null) {
+        synchronized(lock) {
+            if (key == null) sources.values.forEach { it.seen.fill(false) }
+            else sources[key]?.seen?.fill(false)
+        }
+    }
+
+    /** Copy of one sender's universe ("ip/universe"), or null if it never sent. */
+    fun sourceData(key: String): SourceData? {
+        val now = SystemClock.elapsedRealtime()
+        synchronized(lock) {
+            val s = sources[key] ?: return null
+            return SourceData(s.ip, s.universe, s.data.copyOf(), s.len, s.seen.copyOf(), now - s.lastSeen < 2000)
+        }
+    }
+
+    /** All universes a sender has sent so far ("ip/universe" keys), sorted. */
+    fun keysOf(ip: String): List<String> {
+        synchronized(lock) {
+            return sources.values.filter { it.ip == ip }.sortedBy { it.universe }.map { "${it.ip}/${it.universe}" }
         }
     }
 
@@ -165,6 +205,9 @@ class ArtNetMonitor {
                     val key = "$ip/$universe"
                     val st = sources.getOrPut(key) { SourceStats(ip, universe, own) }
                     st.lastSeen = now
+                    p.copyInto(st.data, 0, 18, 18 + len)
+                    st.len = len
+                    for (i in 0 until len) if (p[18 + i].toInt() != 0) st.seen[i] = true
                     if (now - st.windowStart >= 1000) {
                         st.rate = if (st.windowStart == 0L) 0 else (st.windowCount * 1000 / (now - st.windowStart)).toInt()
                         st.windowStart = now

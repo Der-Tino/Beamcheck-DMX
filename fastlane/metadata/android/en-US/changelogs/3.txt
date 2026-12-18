@@ -1,0 +1,4 @@
+New: Tinotronix – a phosphor DMX scope after the Tektronix 475 (DEC / % / HEX / TRACE, MEMORY, CH/DIV zoom, POSITION, SOURCE, CHANNEL, INTENSITY, FOCUS, SCALE ILLUM, POWER). Opens in landscape.
+New: lamps – group a fixture's channels (e.g. DRGBWS00) and set its colour with one tap, quick colours, "All colour" for every ticked lamp.
+New: presets – save and recall channels and lamps.
+New: tap a sender in the Monitor to show it in Tinotronix; optional background monitoring so MEMORY keeps collecting.

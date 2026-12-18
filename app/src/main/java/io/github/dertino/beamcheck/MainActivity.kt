@@ -3,6 +3,9 @@ package io.github.dertino.beamcheck
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
+import android.content.pm.ActivityInfo
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.wifi.WifiManager
 import android.os.Bundle
 import android.os.Handler
@@ -10,15 +13,19 @@ import android.os.Looper
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
+import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
+import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : Activity() {
 
@@ -50,13 +57,29 @@ class MainActivity : Activity() {
     private lateinit var listenSwitch: Switch
     private lateinit var monitorStatus: TextView
     private lateinit var universeButtons: LinearLayout
-    private lateinit var sourcesText: TextView
+    private lateinit var sourcesList: LinearLayout
     private lateinit var nodesText: TextView
     private lateinit var dmxGrid: DmxGridView
     private lateinit var formatButtons: List<Button>
 
     private lateinit var tabFader: Button
     private lateinit var tabMonitor: Button
+    private lateinit var tabScope: Button
+
+    // Tinotronix page
+    private lateinit var scopePage: View
+    private lateinit var scopeView: TinotronixScopeView
+    private var scopeKey: String? = null
+
+    // Lamps
+    private lateinit var lampsContainer: LinearLayout
+    private val lamps = mutableListOf<Lamp>()
+    private val lampSwatches = mutableListOf<View>()
+    private val lampDims = mutableListOf<SeekBar>()
+
+    private var currentTab = TAB_FADER
+    private var resumed = false
+    private var shownSourceKeys = emptyList<String>()
 
     private var localNet: LocalNet? = null
     private var multicastLock: WifiManager.MulticastLock? = null
@@ -64,6 +87,7 @@ class MainActivity : Activity() {
 
     // Settings
     private var autoStop = true
+    private var runInBackground = false
 
     private val prefs by lazy { getSharedPreferences("state", MODE_PRIVATE) }
 
@@ -90,13 +114,21 @@ class MainActivity : Activity() {
         listenSwitch = findViewById(R.id.listenSwitch)
         monitorStatus = findViewById(R.id.monitorStatus)
         universeButtons = findViewById(R.id.universeButtons)
-        sourcesText = findViewById(R.id.sourcesText)
+        sourcesList = findViewById(R.id.sourcesList)
         nodesText = findViewById(R.id.nodesText)
         dmxGrid = findViewById(R.id.dmxGrid)
         formatButtons = listOf(findViewById(R.id.formatDec), findViewById(R.id.formatHex), findViewById(R.id.formatPercent))
 
         tabFader = findViewById(R.id.tabFader)
         tabMonitor = findViewById(R.id.tabMonitor)
+        tabScope = findViewById(R.id.tabScope)
+        scopePage = findViewById(R.id.scopePage)
+        scopeView = findViewById(R.id.scopeView)
+        lampsContainer = findViewById(R.id.lampsContainer)
+
+        scopeView.monitor = monitor
+        scopeView.prefs = prefs
+        scopeView.onSourceStep = { stepScopeSource(it) }
 
         sender.onError = { message, fatal ->
             runOnUiThread {
@@ -112,8 +144,9 @@ class MainActivity : Activity() {
         }
 
         // --- tabs & settings ---
-        tabFader.setOnClickListener { showTab(monitorTab = false) }
-        tabMonitor.setOnClickListener { showTab(monitorTab = true) }
+        tabFader.setOnClickListener { showTab(TAB_FADER) }
+        tabMonitor.setOnClickListener { showTab(TAB_MONITOR) }
+        tabScope.setOnClickListener { showTab(TAB_SCOPE) }
         findViewById<Button>(R.id.settingsButton).setOnClickListener { showSettings() }
 
         // --- fader page ---
@@ -126,8 +159,14 @@ class MainActivity : Activity() {
         }
         findViewById<Button>(R.id.blackoutButton).setOnClickListener {
             rows.forEach { it.seek.progress = 0 }
+            lamps.forEach { it.dimmer = 0 }
+            lampDims.forEach { it.progress = 0 }
+            refreshLampSwatches()
             pushDmx()
         }
+        findViewById<Button>(R.id.addLampButton).setOnClickListener { addLamp() }
+        findViewById<Button>(R.id.allColorButton).setOnClickListener { colorForAll() }
+        findViewById<Button>(R.id.presetsButton).setOnClickListener { showPresets() }
 
         // --- monitor page ---
         monitorUniverseEdit.addTextChangedListener(watcher { monitor.watchedUniverse = parseUniverse(monitorUniverseEdit) })
@@ -140,15 +179,25 @@ class MainActivity : Activity() {
         restoreState()
     }
 
+    override fun onStart() {
+        super.onStart()
+        // coming back to the monitor or the scope: listen again
+        if (currentTab != TAB_FADER && !listenSwitch.isChecked) listenSwitch.isChecked = true
+    }
+
     override fun onResume() {
         super.onResume()
+        resumed = true
         updateTarget()
         ui.post(refresh)
+        scopeView.setActive(currentTab == TAB_SCOPE)
     }
 
     override fun onPause() {
         super.onPause()
+        resumed = false
         ui.removeCallbacks(refresh)
+        scopeView.setActive(false)
         // Focus lost (other app, notification shade, split screen): stop sending if wanted.
         if (autoStop) sendSwitch.isChecked = false
         saveState()
@@ -156,8 +205,9 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
-        // Listening in the background makes no sense and costs battery.
-        listenSwitch.isChecked = false
+        // In the background the monitor only keeps running if the user asked for it
+        // (then Tinotronix MEMORY keeps collecting).
+        if (!runInBackground) listenSwitch.isChecked = false
     }
 
     override fun onDestroy() {
@@ -169,13 +219,66 @@ class MainActivity : Activity() {
 
     // --- Tabs ------------------------------------------------------------------
 
-    private fun showTab(monitorTab: Boolean) {
-        faderPage.visibility = if (monitorTab) View.GONE else View.VISIBLE
-        monitorPage.visibility = if (monitorTab) View.VISIBLE else View.GONE
-        tabFader.alpha = if (monitorTab) 0.5f else 1f
-        tabMonitor.alpha = if (monitorTab) 1f else 0.5f
-        prefs.edit().putBoolean(KEY_MONITOR_TAB, monitorTab).apply()
+    private fun showTab(tab: Int) {
+        currentTab = tab
+        faderPage.visibility = if (tab == TAB_FADER) View.VISIBLE else View.GONE
+        monitorPage.visibility = if (tab == TAB_MONITOR) View.VISIBLE else View.GONE
+        scopePage.visibility = if (tab == TAB_SCOPE) View.VISIBLE else View.GONE
+        tabFader.alpha = if (tab == TAB_FADER) 1f else 0.5f
+        tabMonitor.alpha = if (tab == TAB_MONITOR) 1f else 0.5f
+        tabScope.alpha = if (tab == TAB_SCOPE) 1f else 0.5f
+        prefs.edit().putInt(KEY_TAB, tab).apply()
+
+        // the scope is a landscape instrument; the rest follows the phone
+        requestedOrientation = if (tab == TAB_SCOPE) ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+
+        // monitor and scope listen automatically; leaving them stops listening unless it should run in the background
+        if (tab != TAB_FADER) {
+            if (!listenSwitch.isChecked) listenSwitch.isChecked = true
+        } else if (!runInBackground && listenSwitch.isChecked) {
+            listenSwitch.isChecked = false
+        }
+        if (tab == TAB_SCOPE) pickScopeSourceIfNeeded()
+        scopeView.setActive(tab == TAB_SCOPE && resumed)
+        updateKeepScreenOn()
         updateStatus()
+    }
+
+    private fun updateKeepScreenOn() {
+        val on = sendSwitch.isChecked || (listenSwitch.isChecked && currentTab != TAB_FADER)
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+    }
+
+    // --- Tinotronix source ----------------------------------------------------
+
+    private fun setScopeKey(key: String?) {
+        scopeKey = key
+        scopeView.sourceKey = key
+        prefs.edit().putString(KEY_SCOPE_SRC, key).apply()
+        shownSourceKeys = emptyList() // re-highlight the sender list
+    }
+
+    /** No sender chosen yet (or it is gone): take the watched universe, else the first sender. */
+    private fun pickScopeSourceIfNeeded() {
+        if (!monitor.isRunning) return
+        val sources = monitor.snapshot().sources
+        if (sources.isEmpty()) return
+        val keys = sources.map { "${it.ip}/${it.universe}" }
+        if (scopeKey != null && scopeKey in keys) return
+        val pick = sources.firstOrNull { it.universe == monitor.watchedUniverse && !it.own }
+            ?: sources.firstOrNull { !it.own } ?: sources.first()
+        setScopeKey("${pick.ip}/${pick.universe}")
+    }
+
+    /** SOURCE knob: next / previous universe of the same sender. */
+    private fun stepScopeSource(d: Int) {
+        val key = scopeKey ?: return
+        val keys = monitor.keysOf(key.substringBefore('/'))
+        if (keys.isEmpty()) return
+        val i = (keys.indexOf(key).coerceAtLeast(0) + d).coerceIn(0, keys.size - 1)
+        if (keys[i] != key) setScopeKey(keys[i])
     }
 
     // --- Sending -----------------------------------------------------------
@@ -188,12 +291,12 @@ class MainActivity : Activity() {
         sender.universe = parseUniverse(universeEdit)
         pushDmx()
         sender.start()
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        updateKeepScreenOn()
     }
 
     private fun stopSending() {
         sender.stop()
-        if (!listenSwitch.isChecked) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        updateKeepScreenOn()
         updateStatus()
     }
 
@@ -226,6 +329,7 @@ class MainActivity : Activity() {
             val value = row.seek.progress
             if (value > (frame[ch - 1].toInt() and 0xFF)) frame[ch - 1] = value.toByte()
         }
+        for (lamp in lamps) lamp.writeInto(frame)
         sender.setDmx(frame)
     }
 
@@ -243,14 +347,14 @@ class MainActivity : Activity() {
         monitor.ownAddress = local.localAddress
         monitor.watchedUniverse = parseUniverse(monitorUniverseEdit)
         monitor.start(local.network)
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        updateKeepScreenOn()
         updateStatus()
     }
 
     private fun stopListening() {
         monitor.stop()
         releaseMulticastLock()
-        if (!sendSwitch.isChecked) window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        updateKeepScreenOn()
         updateStatus()
     }
 
@@ -289,6 +393,7 @@ class MainActivity : Activity() {
             val t = sender.target?.hostAddress ?: "–"
             targetText.text = getString(R.string.sent_status, t, localNet?.name ?: "–", sender.packetsSent.toInt())
         }
+        if (currentTab == TAB_SCOPE && scopeKey == null) pickScopeSourceIfNeeded()
         if (monitorPage.visibility != View.VISIBLE) return
 
         if (!monitor.isRunning) {
@@ -324,16 +429,47 @@ class MainActivity : Activity() {
             }
         }
 
-        sourcesText.text = if (snap.sources.isEmpty()) getString(R.string.none_yet) else
-            snap.sources.joinToString("\n") { s ->
-                val own = if (s.own) " " + getString(R.string.own_suffix) else ""
-                "%-15s U%-5d %3d/s%s".format(s.ip, s.universe, s.packetsPerSecond, own)
-            }
+        updateSourceRows(snap.sources)
         nodesText.text = if (snap.nodes.isEmpty()) getString(R.string.nodes_hint) else
             snap.nodes.joinToString("\n") { n ->
                 val name = n.shortName.ifEmpty { n.longName }
                 "%-15s %s  v%s".format(n.ip, name, n.firmware)
             }
+    }
+
+    /** Sender list: one tappable row per sender and universe; the chosen one feeds Tinotronix. */
+    private fun updateSourceRows(sources: List<ArtNetMonitor.Source>) {
+        val keys = sources.map { "${it.ip}/${it.universe}" }
+        if (keys != shownSourceKeys) {
+            shownSourceKeys = keys
+            sourcesList.removeAllViews()
+            if (sources.isEmpty()) {
+                sourcesList.addView(TextView(this).apply { setText(R.string.none_yet) })
+            }
+            for ((k, src) in keys.zip(sources)) {
+                sourcesList.addView(TextView(this).apply {
+                    tag = k
+                    typeface = Typeface.MONOSPACE
+                    textSize = 13f
+                    val pad = (6 * resources.displayMetrics.density).toInt()
+                    setPadding(pad, pad, pad, pad)
+                    if (k == scopeKey) {
+                        setTypeface(Typeface.MONOSPACE, Typeface.BOLD)
+                        background = GradientDrawable().apply { setColor(0x33FFB300); cornerRadius = pad.toFloat() }
+                    }
+                    setOnClickListener {
+                        setScopeKey(k)
+                        monitorUniverseEdit.setText(src.universe.toString())
+                    }
+                })
+            }
+        }
+        for ((k, src) in keys.zip(sources)) {
+            val tv = sourcesList.findViewWithTag<TextView>(k) ?: continue
+            val own = if (src.own) " " + getString(R.string.own_suffix) else ""
+            val mark = if (k == scopeKey) "▶ " else "  "
+            tv.text = "%s%-15s U%-5d %3d/s%s".format(mark, src.ip, src.universe, src.packetsPerSecond, own)
+        }
     }
 
     private fun formatAge(ms: Long): String = when {
@@ -374,8 +510,15 @@ class MainActivity : Activity() {
         }
         box.addView(label(R.string.set_keepalive)); box.addView(keepAlive); box.addView(label(R.string.set_keepalive_hint, true))
         box.addView(label(R.string.set_maxrate)); box.addView(maxRate); box.addView(label(R.string.set_maxrate_hint, true))
+        val backgroundSwitch = Switch(this).apply {
+            setText(R.string.set_background)
+            isChecked = runInBackground
+            setPadding(0, pad / 2, 0, 0)
+        }
         box.addView(autoStopSwitch)
         box.addView(showOwnSwitch)
+        box.addView(backgroundSwitch)
+        box.addView(label(R.string.set_background_hint, true))
 
         AlertDialog.Builder(this)
             .setTitle(R.string.settings)
@@ -385,8 +528,210 @@ class MainActivity : Activity() {
                 maxRate.text.toString().toIntOrNull()?.let { sender.maxRateHz = it }
                 autoStop = autoStopSwitch.isChecked
                 monitor.showOwnPackets = showOwnSwitch.isChecked
+                runInBackground = backgroundSwitch.isChecked
                 if (monitor.showOwnPackets.not()) monitor.clear()
                 saveState()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    // --- Lamps ----------------------------------------------------------------
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+
+    private fun renderLamps() {
+        lampsContainer.removeAllViews()
+        lampSwatches.clear()
+        lampDims.clear()
+        if (lamps.isEmpty()) {
+            lampsContainer.addView(TextView(this).apply {
+                setText(R.string.no_lamps); alpha = 0.6f; textSize = 13f
+                setPadding(0, dp(4), 0, dp(8))
+            })
+            return
+        }
+        for (lamp in lamps) {
+            val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(4), 0, dp(4)) }
+            val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            top.addView(CheckBox(this).apply {
+                isChecked = lamp.selected
+                setOnCheckedChangeListener { _, c -> lamp.selected = c; saveLamps() }
+            })
+            val swatch = View(this).apply {
+                setOnClickListener { pickLampColor(lamp) }
+            }
+            top.addView(swatch, LinearLayout.LayoutParams(dp(56), dp(36)).apply { marginEnd = dp(10) })
+            top.addView(TextView(this).apply {
+                text = "${lamp.name}\nDMX ${lamp.address}–${lamp.address + lamp.channelCount - 1} · ${lamp.layout}"
+                textSize = 14f
+                setOnClickListener { editLamp(lamp) }
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            top.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+                text = "✎"
+                contentDescription = getString(R.string.lamp_edit)
+                setOnClickListener { editLamp(lamp) }
+            }, LinearLayout.LayoutParams(dp(48), dp(48)))
+            box.addView(top)
+            val dimRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            dimRow.addView(TextView(this).apply { setText(R.string.dimmer); minWidth = dp(40) })
+            val dimVal = TextView(this).apply { minWidth = dp(40); gravity = Gravity.END; text = lamp.dimmer.toString() }
+            val dim = SeekBar(this).apply {
+                max = 255; progress = lamp.dimmer
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                        lamp.dimmer = p; dimVal.text = p.toString(); refreshLampSwatches(); pushDmx()
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar) {}
+                    override fun onStopTrackingTouch(sb: SeekBar) { saveLamps() }
+                })
+            }
+            dimRow.addView(dim, LinearLayout.LayoutParams(0, dp(40), 1f))
+            dimRow.addView(dimVal)
+            box.addView(dimRow)
+            lampsContainer.addView(box)
+            lampSwatches.add(swatch)
+            lampDims.add(dim)
+        }
+        refreshLampSwatches()
+    }
+
+    private fun refreshLampSwatches() {
+        for ((i, v) in lampSwatches.withIndex()) {
+            val lamp = lamps.getOrNull(i) ?: continue
+            v.background = GradientDrawable().apply {
+                setColor(lamp.swatch()); cornerRadius = dp(6).toFloat(); setStroke(dp(1), 0xFF666666.toInt())
+            }
+        }
+    }
+
+    private fun addLamp() {
+        val next = lamps.maxOfOrNull { it.address + it.channelCount } ?: 1
+        LampDialogs.editLamp(this, null, next.coerceAtMost(512), onSave = { l ->
+            lamps.add(l); renderLamps(); pushDmx(); saveLamps()
+        }, onDelete = null)
+    }
+
+    private fun editLamp(lamp: Lamp) {
+        LampDialogs.editLamp(this, lamp, lamp.address, onSave = {
+            renderLamps(); pushDmx(); saveLamps()
+        }, onDelete = {
+            lamps.remove(lamp); renderLamps(); pushDmx(); saveLamps()
+        })
+    }
+
+    private fun pickLampColor(lamp: Lamp) {
+        LampDialogs.pickColor(this, getString(R.string.lamp_color_title, lamp.name), lamp.color()) { c ->
+            lamp.setColor(c)
+            if (lamp.dimmer == 0 && c.any { it > 0 }) { lamp.dimmer = 255; renderLamps() }
+            refreshLampSwatches(); pushDmx(); saveLamps()
+        }
+    }
+
+    /** One colour for every ticked lamp (or all, if none is ticked). */
+    private fun colorForAll() {
+        if (lamps.isEmpty()) { addLamp(); return }
+        val targets = lamps.filter { it.selected }.ifEmpty { lamps.toList() }
+        val backup = targets.map { it.color() to it.dimmer }
+        LampDialogs.pickColor(this, getString(R.string.all_lamps_title), targets.first().color(), onCancel = {
+            for ((l, b) in targets.zip(backup)) { l.setColor(b.first); l.dimmer = b.second }
+            renderLamps(); pushDmx(); saveLamps()
+        }) { c ->
+            var dimChanged = false
+            for (l in targets) {
+                l.setColor(c)
+                if (l.dimmer == 0 && c.any { it > 0 }) { l.dimmer = 255; dimChanged = true }
+            }
+            if (dimChanged) renderLamps() else refreshLampSwatches()
+            pushDmx(); saveLamps()
+        }
+    }
+
+    private fun saveLamps() {
+        prefs.edit().putString(KEY_LAMPS, Lamp.listToJson(lamps).toString()).apply()
+    }
+
+    // --- Presets ---------------------------------------------------------------
+
+    private fun loadPresetList(): JSONArray = try {
+        JSONArray(prefs.getString(KEY_PRESETS, "[]"))
+    } catch (_: Exception) { JSONArray() }
+
+    private fun currentAsPreset(name: String) = JSONObject().apply {
+        put("name", name)
+        put("universe", universeEdit.text.toString())
+        put("rows", rows.joinToString(",") { "${it.channelEdit.text}:${it.seek.progress}" })
+        put("lamps", Lamp.listToJson(lamps))
+    }
+
+    private fun applyPreset(o: JSONObject) {
+        universeEdit.setText(o.optString("universe", universeEdit.text.toString()))
+        rows.clear()
+        rowsContainer.removeAllViews()
+        for (entry in o.optString("rows", "").split(",")) {
+            val parts = entry.split(":")
+            val ch = parts.getOrNull(0)?.toIntOrNull() ?: continue
+            addRow(ch, parts.getOrNull(1)?.toIntOrNull() ?: 0)
+        }
+        if (rows.isEmpty()) addRow(1, 0)
+        lamps.clear()
+        lamps.addAll(Lamp.listFromJson(o.optJSONArray("lamps")?.toString()))
+        renderLamps()
+        pushDmx()
+        saveLamps()
+        saveState()
+    }
+
+    private fun showPresets() {
+        val list = loadPresetList()
+        val pad = dp(16)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        var dialog: AlertDialog? = null
+        if (list.length() == 0) {
+            box.addView(TextView(this).apply { setText(R.string.presets_empty); alpha = 0.7f })
+        } else {
+            box.addView(TextView(this).apply { setText(R.string.preset_hint); alpha = 0.6f; textSize = 12f })
+            for (i in 0 until list.length()) {
+                val o = list.getJSONObject(i)
+                box.addView(TextView(this).apply {
+                    text = o.optString("name")
+                    textSize = 18f
+                    setPadding(0, dp(12), 0, dp(12))
+                    setOnClickListener { applyPreset(o); dialog?.dismiss() }
+                    setOnLongClickListener {
+                        val keep = JSONArray()
+                        for (k in 0 until list.length()) if (k != i) keep.put(list.get(k))
+                        prefs.edit().putString(KEY_PRESETS, keep.toString()).apply()
+                        Toast.makeText(this@MainActivity, R.string.preset_deleted, Toast.LENGTH_SHORT).show()
+                        dialog?.dismiss()
+                        true
+                    }
+                })
+            }
+        }
+        dialog = AlertDialog.Builder(this)
+            .setTitle(R.string.presets)
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton(R.string.preset_save) { _, _ -> askPresetName() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun askPresetName() {
+        val edit = EditText(this).apply { hint = getString(R.string.preset_name); inputType = InputType.TYPE_CLASS_TEXT }
+        AlertDialog.Builder(this)
+            .setTitle(R.string.preset_name)
+            .setView(LinearLayout(this).apply { setPadding(dp(16), dp(8), dp(16), 0); addView(edit, LinearLayout.LayoutParams(-1, -2)) })
+            .setPositiveButton(R.string.ok) { _, _ ->
+                val name = edit.text.toString().trim().ifEmpty { "Preset" }
+                val list = loadPresetList()
+                val out = JSONArray()
+                for (k in 0 until list.length()) {
+                    val o = list.getJSONObject(k)
+                    if (o.optString("name") != name) out.put(o)
+                }
+                out.put(currentAsPreset(name))
+                prefs.edit().putString(KEY_PRESETS, out.toString()).apply()
             }
             .setNegativeButton(R.string.cancel, null)
             .show()
@@ -439,6 +784,8 @@ class MainActivity : Activity() {
             .putInt(KEY_MAXRATE, sender.maxRateHz)
             .putBoolean(KEY_AUTOSTOP, autoStop)
             .putBoolean(KEY_SHOWOWN, monitor.showOwnPackets)
+            .putBoolean(KEY_BACKGROUND, runInBackground)
+            .putString(KEY_LAMPS, Lamp.listToJson(lamps).toString())
             .apply()
     }
 
@@ -450,6 +797,11 @@ class MainActivity : Activity() {
         sender.maxRateHz = prefs.getInt(KEY_MAXRATE, ArtNetSender.DEFAULT_MAX_RATE_HZ)
         autoStop = prefs.getBoolean(KEY_AUTOSTOP, true)
         monitor.showOwnPackets = prefs.getBoolean(KEY_SHOWOWN, false)
+        runInBackground = prefs.getBoolean(KEY_BACKGROUND, false)
+        lamps.addAll(Lamp.listFromJson(prefs.getString(KEY_LAMPS, null)))
+        renderLamps()
+        scopeKey = prefs.getString(KEY_SCOPE_SRC, null)
+        scopeView.sourceKey = scopeKey
 
         val saved = prefs.getString(KEY_ROWS, "1:0").orEmpty()
         for (entry in saved.split(",")) {
@@ -465,7 +817,10 @@ class MainActivity : Activity() {
 
         val fmt = prefs.getInt(KEY_FORMAT, 0).coerceIn(0, DmxGridView.Format.values().size - 1)
         setFormat(DmxGridView.Format.values()[fmt])
-        showTab(prefs.getBoolean(KEY_MONITOR_TAB, false))
+        // older versions stored only "monitor tab yes/no"
+        val tab = if (prefs.contains(KEY_TAB)) prefs.getInt(KEY_TAB, TAB_FADER)
+        else if (prefs.getBoolean(KEY_MONITOR_TAB, false)) TAB_MONITOR else TAB_FADER
+        showTab(tab.coerceIn(TAB_FADER, TAB_SCOPE))
     }
 
     private fun watcher(onChange: () -> Unit) = object : TextWatcher {
@@ -486,5 +841,13 @@ class MainActivity : Activity() {
         private const val KEY_SHOWOWN = "show_own"
         private const val KEY_FORMAT = "format"
         private const val KEY_MONITOR_TAB = "monitor_tab"
+        private const val KEY_TAB = "tab"
+        private const val KEY_BACKGROUND = "run_in_background"
+        private const val KEY_LAMPS = "lamps"
+        private const val KEY_PRESETS = "presets"
+        private const val KEY_SCOPE_SRC = "scope_source"
+        private const val TAB_FADER = 0
+        private const val TAB_MONITOR = 1
+        private const val TAB_SCOPE = 2
     }
 }
