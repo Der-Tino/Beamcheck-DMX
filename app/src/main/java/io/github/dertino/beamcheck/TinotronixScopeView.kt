@@ -243,7 +243,8 @@ class TinotronixScopeView @JvmOverloads constructor(
         val glass = glassBmp ?: screenBitmap().also {
             val c = screenCanvas(it)
             c.clipPath(Path().apply { addRoundRect(RectF(SCREEN), 7f, 7f, Path.Direction.CW) })
-            ScopeDraw.weathering(c, SCREEN, 0xBB67AE85.toInt(), 14, 70, true, 0.5f)
+            ScopeDraw.weathering(c, SCREEN, 0xBB67AE85.toInt(), 44, 220, true, 0.85f)
+            ScopeDraw.glassGrime(c, SCREEN, 0x510E527F, 1f)
             glassBmp = it
         }
         canvas.drawBitmap(glass, sx, sy, null)
@@ -263,13 +264,23 @@ class TinotronixScopeView @JvmOverloads constructor(
         val frame = RectF(0.5f, 0.5f, DW - 0.5f, DH - 0.5f)
         gradRounded(c, frame, 8f, rgb(222, 222, 218), rgb(132, 132, 128))
         ScopeDraw.roundStroke(c, frame, 8f, 1f, rgba(0, 0, 0, 110))
+        ScopeDraw.dryBrush(c, RectF(frame.left + 1f, frame.top + 1f, frame.right - 1f, frame.bottom - 1f), 0x1F83D9AB, 1f)
         val panel = RectF(10f, 10f, DW - 10f, DH - 10f)
         ScopeDraw.roundRect(c, RectF(panel.left - 1.5f, panel.top - 1.5f, panel.right + 1.5f, panel.bottom + 1.5f), 4.5f, rgba(0, 0, 0, 90))
         gradRounded(c, panel, 3f, rgb(199, 194, 182), rgb(166, 161, 148))
         line(c, panel.left + 3f, panel.bottom + 0.5f, panel.right - 3f, panel.bottom + 0.5f, 1f, rgba(255, 255, 255, 70))
         val worn = RectF(panel.left + 4f, panel.top + 4f, panel.right - 4f, panel.bottom - 4f)
-        ScopeDraw.weathering(c, worn, 0x1D2FA531, 60, 140, false, 1f)
-        ScopeDraw.weathering(c, worn, 0x9E3779B9.toInt(), 20, 0, true, 1f)
+        ScopeDraw.weathering(c, worn, 0x1D2FA531, 110, 260, false, 1.15f)
+        ScopeDraw.weathering(c, worn, 0x9E3779B9.toInt(), 40, 0, true, 1f)
+        ScopeDraw.grime(c, panel, 3f, 0x5BE0CD19, 16f, 1f)
+        ScopeDraw.dryBrush(c, panel, 0x428A2F98, 0.9f)
+        // dirt where the knobs meet the panel
+        for ((i, k) in SMALL_KNOBS.withIndex()) ScopeDraw.knobDirt(c, k.x, k.y, SMALL_R, 0x7137449 + i, 1f)
+        ScopeDraw.knobDirt(c, TD.x, TD.y, TD_R, 0x3956C25B, 0.8f)
+        ScopeDraw.knobDirt(c, POS.x, POS.y, 17f, 0x59F111F1, 1f)
+        ScopeDraw.knobDirt(c, KS.x, KS.y, BIG_R, 0x923F82A4.toInt(), 1f)
+        ScopeDraw.knobDirt(c, KC.x, KC.y, BIG_R, 0xAB1C5ED5.toInt(), 1f)
+        ScopeDraw.knobDirt(c, PW.x, PW.y, 11f, 0xD807AA98.toInt(), 1f)
 
         drawEmblem(c, 64f, 38f, 22f)
 
@@ -278,7 +289,9 @@ class TinotronixScopeView @JvmOverloads constructor(
             ScopeDraw.roundRect(c, RectF(BEZEL.left - g, BEZEL.top - g + 1.5f, BEZEL.right + g, BEZEL.bottom + g + 1.5f), 5f + g, rgba(0, 0, 0, a))
         }
         gradRounded(c, BEZEL, 5f, rgb(230, 227, 217), rgb(198, 194, 182))
-        ScopeDraw.weathering(c, BEZEL, 0x6A09E667, 18, 60, false, 1f)
+        ScopeDraw.weathering(c, BEZEL, 0x6A09E667, 36, 120, false, 1.1f)
+        ScopeDraw.grime(c, BEZEL, 5f, 0x12835B01, 10f, 0.9f)
+        ScopeDraw.dryBrush(c, BEZEL, 0x243185BE, 1f)
         gradRounded(c, grow(SCREEN, 7f), 6f, rgb(112, 108, 98), rgb(184, 180, 168))
         gradRounded(c, grow(SCREEN, 3f), 7f, rgb(8, 8, 8), rgb(32, 31, 28))
         ScopeDraw.radialRounded(c, SCREEN, 7f, SCREEN.centerX(), SCREEN.centerY(), rgb(12, 42, 50), rgb(3, 12, 15))
@@ -318,6 +331,10 @@ class TinotronixScopeView @JvmOverloads constructor(
         ScopeDraw.pistachioPlate(c, STRIP)
         ScopeDraw.pistachioPlate(c, FPLATE)
         textAt(c, "DISPLAY", FPLATE.left - 8f, PLATE_Y0, 8.5f, ink, Align.RIGHT)
+        ScopeDraw.grime(c, STRIP, 3f, 0x550C7DC3, 6f, 0.7f, warm = true)
+        ScopeDraw.grime(c, FPLATE, 3f, 0x72BE5D74, 6f, 0.7f, warm = true)
+        ScopeDraw.dryBrush(c, STRIP, 0x80DEB1FE.toInt(), 0.6f)
+        ScopeDraw.dryBrush(c, FPLATE, 0x9BDC06A7.toInt(), 0.6f)
 
         textAt(c, "SOURCE", KS.x, KS.y + BIG_R + 12f, 8.5f, ink)
         textAt(c, "CHANNEL", KC.x, KC.y + BIG_R + 12f, 8.5f, ink)

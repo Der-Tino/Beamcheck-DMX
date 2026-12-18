@@ -1,5 +1,6 @@
 package io.github.dertino.beamcheck
 
+import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -10,6 +11,8 @@ import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
 import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.floor
 import kotlin.math.cos
 import kotlin.math.max
 import kotlin.math.min
@@ -222,6 +225,127 @@ object ScopeDraw {
             else intArrayOf(40, 32, 20) to strength * (10f + g.next() * 24f)
             circle(c, cx, cy, rr * 2f, rgba(sc[0], sc[1], sc[2], (al * 0.3f).toInt()))
             circle(c, cx, cy, rr, rgba(sc[0], sc[1], sc[2], (al * 0.7f).toInt()))
+        }
+    }
+
+    private fun seeded(seed: Int): Grain {
+        var h = seed * 0x9E3779B9.toInt() xor 0x85EBCA6B.toInt()
+        h = h xor (h ushr 15)
+        h *= 0xC2B2AE35.toInt()
+        h = h xor (h ushr 13)
+        return Grain(h or 1).also { repeat(4) { _ -> it.next() } }
+    }
+
+    /** A point on the outline of [r] at t (0 … 1, clockwise from top left), pulled in by [inset]. */
+    private fun edgePoint(r: RectF, t: Float, inset: Float): FloatArray {
+        val w = r.width(); val h = r.height()
+        var d = (t - floor(t)) * 2f * (w + h)
+        return when {
+            d < w -> floatArrayOf(r.left + d, r.top + inset)
+            (d - w).also { d = it } < h -> floatArrayOf(r.right - inset, r.top + d)
+            (d - h).also { d = it } < w -> floatArrayOf(r.right - d, r.bottom - inset)
+            else -> floatArrayOf(r.left + inset, r.bottom - (d - w))
+        }
+    }
+
+    /**
+     * Grime gathered in the edges and corners: a soft dark band plus blotches and specks that
+     * get denser towards the edge. Only for software (bitmap) canvases – it uses blur.
+     */
+    fun grime(c: Canvas, r: RectF, rad: Float, seed: Int, depth: Float, strength: Float, warm: Boolean = true) {
+        val g = seeded(seed)
+        val dirt = if (warm) intArrayOf(46, 36, 22) else intArrayOf(20, 20, 18)
+        val band = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = depth
+            color = rgba(dirt[0], dirt[1], dirt[2], (70 * strength).toInt())
+            maskFilter = BlurMaskFilter(depth * 0.55f, BlurMaskFilter.Blur.NORMAL)
+        }
+        c.save()
+        c.clipRect(r)
+        c.drawRoundRect(RectF(r.left + depth * 0.15f, r.top + depth * 0.15f, r.right - depth * 0.15f, r.bottom - depth * 0.15f), rad, rad, band)
+        // corners collect the most
+        for ((cx, cy) in listOf(r.left to r.top, r.right to r.top, r.left to r.bottom, r.right to r.bottom)) {
+            band.style = Paint.Style.FILL
+            band.color = rgba(dirt[0], dirt[1], dirt[2], (55 * strength).toInt())
+            c.drawCircle(cx, cy, depth * 1.2f, band)
+        }
+        val blot = Paint(Paint.ANTI_ALIAS_FLAG).apply { maskFilter = BlurMaskFilter(1.2f, BlurMaskFilter.Blur.NORMAL) }
+        val count = ((r.width() + r.height()) * 0.35f * strength).toInt()
+        repeat(count) {
+            val k = g.next()
+            val p = edgePoint(r, g.next(), depth * k * k * 1.4f)
+            val rr = 0.5f + g.next() * g.next() * 3.2f
+            blot.color = rgba(dirt[0], dirt[1], dirt[2], (strength * (25f + 70f * (1f - k))).toInt())
+            c.drawCircle(p[0], p[1], rr, blot)
+        }
+        c.restore()
+    }
+
+    /**
+     * Dry brush: broken light streaks where paint rubbed off a raised edge, so the edge catches light.
+     */
+    fun dryBrush(c: Canvas, r: RectF, seed: Int, strength: Float, light: IntArray = intArrayOf(250, 246, 236)) {
+        val g = seeded(seed)
+        val perim = 2f * (r.width() + r.height())
+        var t = 0f
+        while (t < 1f) {
+            val segLen = (4f + g.next() * 18f) / perim
+            if (g.next() < 0.55f) {
+                val inset = 0.6f + g.next() * 1.4f
+                val a = edgePoint(r, t, inset)
+                val b = edgePoint(r, min(1f, t + segLen), inset)
+                // a corner inside the segment: draw only the first leg
+                if (abs(a[0] - b[0]) < 0.01f || abs(a[1] - b[1]) < 0.01f) {
+                    line(c, a[0], a[1], b[0], b[1], 0.5f + g.next() * 0.9f,
+                        rgba(light[0], light[1], light[2], (strength * (40f + g.next() * 90f)).toInt()))
+                }
+            }
+            t += segLen + (2f + g.next() * 10f) / perim
+        }
+    }
+
+    /** Dirt ring where a knob meets the panel. */
+    fun knobDirt(c: Canvas, x: Float, y: Float, r: Float, seed: Int, strength: Float) {
+        val g = seeded(seed)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 5f
+            color = rgba(46, 36, 22, (60 * strength).toInt())
+            maskFilter = BlurMaskFilter(3.5f, BlurMaskFilter.Blur.NORMAL)
+        }
+        c.drawCircle(x, y, r + 2.5f, p)
+        val blot = Paint(Paint.ANTI_ALIAS_FLAG).apply { maskFilter = BlurMaskFilter(1f, BlurMaskFilter.Blur.NORMAL) }
+        repeat((r * 2.2f).toInt()) {
+            val a = g.next() * 2f * PI.toFloat()
+            val d = r + 1f + g.next() * g.next() * 9f
+            blot.color = rgba(40, 32, 20, (strength * (30f + 60f * g.next())).toInt())
+            c.drawCircle(x + cos(a) * d, y + sin(a) * d, 0.5f + g.next() * 1.6f, blot)
+        }
+    }
+
+    /** Glass grime: greasy finger smudges and dust that settled near the frame. */
+    fun glassGrime(c: Canvas, r: RectF, seed: Int, strength: Float) {
+        val g = seeded(seed)
+        val smudge = Paint(Paint.ANTI_ALIAS_FLAG).apply { maskFilter = BlurMaskFilter(10f, BlurMaskFilter.Blur.NORMAL) }
+        repeat(5) {
+            val cx = r.left + g.next() * r.width()
+            val cy = r.top + (0.35f + 0.65f * g.next()) * r.height()
+            val rw = 14f + g.next() * 26f
+            val rh = rw * (0.5f + g.next() * 0.4f)
+            smudge.color = rgba(220, 230, 225, (strength * (6f + g.next() * 8f)).toInt())
+            c.save()
+            c.rotate(g.next() * 180f, cx, cy)
+            c.drawOval(RectF(cx - rw, cy - rh, cx + rw, cy + rh), smudge)
+            c.restore()
+        }
+        val dust = Paint(Paint.ANTI_ALIAS_FLAG).apply { maskFilter = BlurMaskFilter(0.8f, BlurMaskFilter.Blur.NORMAL) }
+        val count = (260 * strength).toInt()
+        repeat(count) {
+            val k = g.next()
+            val p = edgePoint(r, g.next(), 2f + 26f * k * k)
+            dust.color = rgba(196, 196, 184, (strength * (18f + 40f * (1f - k))).toInt())
+            c.drawCircle(p[0], p[1], 0.4f + g.next() * g.next() * 1.3f, dust)
         }
     }
 
