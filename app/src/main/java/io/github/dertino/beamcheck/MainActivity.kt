@@ -95,7 +95,7 @@ class MainActivity : Activity() {
 
     // Settings
     private var autoStop = true
-    private var runInBackground = false
+    private var runInBackground = true
 
     private val prefs by lazy { getSharedPreferences("state", MODE_PRIVATE) }
 
@@ -1193,8 +1193,8 @@ class MainActivity : Activity() {
         sender.keepAliveMs = prefs.getInt(KEY_KEEPALIVE, ArtNetSender.DEFAULT_KEEP_ALIVE_MS)
         sender.maxRateHz = prefs.getInt(KEY_MAXRATE, ArtNetSender.DEFAULT_MAX_RATE_HZ)
         autoStop = prefs.getBoolean(KEY_AUTOSTOP, true)
-        monitor.showOwnPackets = prefs.getBoolean(KEY_SHOWOWN, false)
-        runInBackground = prefs.getBoolean(KEY_BACKGROUND, false)
+        monitor.showOwnPackets = prefs.getBoolean(KEY_SHOWOWN, true)
+        runInBackground = prefs.getBoolean(KEY_BACKGROUND, true)
         lamps.addAll(Lamp.listFromJson(prefs.getString(KEY_LAMPS, null)))
         renderLamps()
         scopeKey = prefs.getString(KEY_SCOPE_SRC, null)

@@ -48,7 +48,7 @@ class ArtNetMonitor {
     @Volatile var ownAddress: InetAddress? = null
 
     /** If false, packets from [ownAddress] are not shown in the grid or source list. */
-    @Volatile var showOwnPackets: Boolean = false
+    @Volatile var showOwnPackets: Boolean = true
 
     /** Called from the receiver thread. fatal = listening has stopped. */
     var onError: ((message: String, fatal: Boolean) -> Unit)? = null

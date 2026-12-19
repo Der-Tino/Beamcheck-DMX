@@ -29,7 +29,7 @@ No fixture library, no patching, no MIDI, no setup wizard. No ads, no tracking, 
 - **Active universes** – every universe currently on the network, tap to view it
 - **Senders** – who is sending which universe, with packets per second. Spots a second controller fighting over your universe instantly
 - **Node discovery** – *Find nodes* sends an ArtPoll and lists every Art-Net device that answers (IP, name, firmware)
-- Hides this phone's own packets by default (switchable)
+- Shows this phone's own packets too, so you see your own faders (can be hidden in the settings)
 
 **Fader tab – lamps and presets**
 - **Lamps** – group a fixture's channels with a layout string (`D` dimmer, `R G B W`, `A` amber, `U` UV, `S` strobe (driven by the STROBE button), `F` full, `0` off – e.g. `DRGBWS00`) and set its colour with one tap
@@ -50,7 +50,7 @@ No fixture library, no patching, no MIDI, no setup wizard. No ads, no tracking, 
 - **MEMORY** marks every channel that has been above 0 since **CLEAR**
 - **INTENSITY**, **FOCUS**, **SCALE ILLUM**, **CH/DIV** zoom (512 … 16 channels), **POSITION**, **SOURCE** (the sender's universes), **CHANNEL** with CH / VALUE readout, **POWER**
 - Shows the sender you tap in the Monitor's sender list; runs full screen in landscape, EXIT or the back gesture lead out
-- Optional: keep the monitor running in the background so MEMORY keeps collecting
+- The monitor keeps running in the background by default, so MEMORY keeps collecting (can be switched off in the settings)
 
 **General:** dark theme for dark stages, English and German (Tinotronix is labelled in English)
 

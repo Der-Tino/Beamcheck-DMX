@@ -1,0 +1,1 @@
+Defaults: the monitor shows this phone's own packets and keeps running in the background (both can be switched off in the settings).
