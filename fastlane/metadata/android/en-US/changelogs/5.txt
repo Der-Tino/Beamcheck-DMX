@@ -1,0 +1,1 @@
+Tinotronix runs full screen: system bars hide while the scope tab is open (swipe from the edge to show them), the picture uses the camera cutout area, and the housing stretches to fill wide screens.

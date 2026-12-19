@@ -261,11 +261,13 @@ class TinotronixScopeView @JvmOverloads constructor(
     private fun drawStatic(c: Canvas) {
         val ink = INK
         // aluminium frame
-        val frame = RectF(0.5f, 0.5f, DW - 0.5f, DH - 0.5f)
+        // on screens with another aspect ratio the housing grows to the view's edges instead of leaving bars
+        val ex = ox / s; val ey = oy / s
+        val frame = RectF(-ex + 0.5f, -ey + 0.5f, DW + ex - 0.5f, DH + ey - 0.5f)
         gradRounded(c, frame, 8f, rgb(222, 222, 218), rgb(132, 132, 128))
         ScopeDraw.roundStroke(c, frame, 8f, 1f, rgba(0, 0, 0, 110))
         ScopeDraw.dryBrush(c, RectF(frame.left + 1f, frame.top + 1f, frame.right - 1f, frame.bottom - 1f), 0x1F83D9AB, 1f)
-        val panel = RectF(10f, 10f, DW - 10f, DH - 10f)
+        val panel = RectF(frame.left + 9.5f, frame.top + 9.5f, frame.right - 9.5f, frame.bottom - 9.5f)
         ScopeDraw.roundRect(c, RectF(panel.left - 1.5f, panel.top - 1.5f, panel.right + 1.5f, panel.bottom + 1.5f), 4.5f, rgba(0, 0, 0, 90))
         gradRounded(c, panel, 3f, rgb(199, 194, 182), rgb(166, 161, 148))
         line(c, panel.left + 3f, panel.bottom + 0.5f, panel.right - 3f, panel.bottom + 0.5f, 1f, rgba(255, 255, 255, 70))

@@ -7,6 +7,7 @@ import android.content.pm.ActivityInfo
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.wifi.WifiManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -15,6 +16,8 @@ import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.View
+import android.view.WindowInsets
+import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
@@ -101,6 +104,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
+        setupWindow()
 
         faderPage = findViewById(R.id.faderPage)
         rowsContainer = findViewById(R.id.rowsContainer)
@@ -191,6 +195,93 @@ class MainActivity : Activity() {
         updateTarget()
         ui.post(refresh)
         scopeView.setActive(currentTab == TAB_SCOPE)
+        applyFullscreen()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) applyFullscreen() // a dialog may have brought the bars back
+    }
+
+    // --- Window: edge to edge, full screen for the scope ------------------------
+
+    private lateinit var root: View
+    private lateinit var tabBar: View
+    private var lastInsets: WindowInsets? = null
+
+    @Suppress("DEPRECATION")
+    private val legacyLayoutFlags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+        View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+
+    private fun setupWindow() {
+        root = findViewById(R.id.root)
+        tabBar = findViewById(R.id.tabBar)
+        if (Build.VERSION.SDK_INT >= 28) {
+            window.attributes = window.attributes.apply {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = legacyLayoutFlags
+        }
+        root.setOnApplyWindowInsetsListener { _, insets ->
+            lastInsets = insets
+            applyInsets()
+            insets
+        }
+    }
+
+    /** Normal tabs keep clear of bars, cutout and keyboard; the scope runs edge to edge. */
+    private fun applyInsets() {
+        val ins = lastInsets ?: return
+        var cl = 0; var ct = 0; var cr = 0; var cb = 0
+        if (Build.VERSION.SDK_INT >= 28) ins.displayCutout?.let {
+            cl = it.safeInsetLeft; ct = it.safeInsetTop; cr = it.safeInsetRight; cb = it.safeInsetBottom
+        }
+        val base = dp(8)
+        if (currentTab == TAB_SCOPE) {
+            // bars only pop up over the scope when swiped in, so only the camera cutout is kept free (for the tabs)
+            root.setPadding(0, 0, 0, 0)
+            tabBar.setPadding(base + cl, ct, base + cr, 0)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            val i = ins.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+            root.setPadding(i.left, i.top, i.right, i.bottom)
+        } else {
+            @Suppress("DEPRECATION")
+            root.setPadding(
+                maxOf(ins.systemWindowInsetLeft, cl), maxOf(ins.systemWindowInsetTop, ct),
+                maxOf(ins.systemWindowInsetRight, cr), maxOf(ins.systemWindowInsetBottom, cb),
+            )
+        }
+        tabBar.setPadding(base, 0, base, 0)
+    }
+
+    /** Immersive mode while the scope is shown: a swipe from the edge brings the bars back for a moment. */
+    private fun applyFullscreen() {
+        if (!::root.isInitialized) return
+        val full = currentTab == TAB_SCOPE
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.insetsController?.let { c ->
+                if (full) {
+                    c.systemBarsBehavior = WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    c.hide(WindowInsets.Type.systemBars())
+                } else {
+                    c.show(WindowInsets.Type.systemBars())
+                }
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = legacyLayoutFlags or (if (full)
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            else 0)
+        }
+        applyInsets()
+        root.requestApplyInsets()
     }
 
     override fun onPause() {
@@ -241,6 +332,7 @@ class MainActivity : Activity() {
         }
         if (tab == TAB_SCOPE) pickScopeSourceIfNeeded()
         scopeView.setActive(tab == TAB_SCOPE && resumed)
+        applyFullscreen()
         updateKeepScreenOn()
         updateStatus()
     }
