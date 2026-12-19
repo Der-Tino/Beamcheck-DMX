@@ -95,4 +95,21 @@ class EngineTest {
         val back = Look.fromJson(e.look.toJson())
         assertEquals(0x00FF00, back.color["PAR 1"]); assertTrue(back.beamFx["PAR 1"] === back.beamFx["PAR 2"])
     }
+
+    @Test
+    fun goboFromRawAndOutputs() {
+        val s = show()
+        val e = ShowEngine()
+        e.show = s
+        val mh = s.fixtures[2]
+        val gobo = mh.channels.first { it.kind == ChanKind.GOBO }
+        val cap = gobo.caps.last()
+        e.edit { l -> l.raw.getOrPut("MH") { HashMap() }[ChanKind.GOBO.keyword] = (cap.min + cap.max) / 2 }
+        val f = e.render()[1]!!
+        assertEquals((cap.min + cap.max) / 2, u(f[mh.address - 1 + mh.channels.indexOf(gobo)]))
+        assertTrue(Look.fromJson(e.look.toJson()).raw["MH"]?.get("gobo") == (cap.min + cap.max) / 2)
+
+        val outs = ConfigStore.parseOutputs("artnet_ip = 2.255.255.255\nausgang 0 = artnet 192.168.1.50\noutput 1 = aus\nausgang 2 = enttec-pro COM3 # usb\n")
+        assertEquals(mapOf(0 to "artnet 192.168.1.50", 1 to "off", 2 to "enttec-pro COM3"), outs)
+    }
 }

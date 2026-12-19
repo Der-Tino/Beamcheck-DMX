@@ -25,6 +25,7 @@ class PatchPanel(
     private val store: ConfigStore,
     private val onChanged: (String) -> Unit,
     private val requestImport: () -> Unit,
+    private val onOutputs: () -> Unit,
 ) {
     private val d = act.resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
@@ -101,12 +102,62 @@ class PatchPanel(
             list.addView(row)
             list.addView(View(act).apply { setBackgroundColor(0xFF333333.toInt()) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
         }
+        outputsSection(s)
         if (doc.groups.isNotEmpty()) {
             list.addView(TextView(act).apply {
                 text = tr("Gruppen", "Groups") + ": " + doc.groups.joinToString(", ") { it.name }
                 alpha = 0.6f; textSize = 12f; setPadding(0, dp(12), 0, 0)
             })
         }
+    }
+
+    // ------------------------------------------------------------------ outputs
+
+    private fun outputsSection(s: LoadedShow) {
+        val outs = store.readOutputs()
+        val unis = (s.universes + outs.keys).distinct().sorted()
+        if (unis.isEmpty()) return
+        list.addView(TextView(act).apply {
+            text = tr("AUSGÄNGE", "OUTPUTS"); textSize = 12f; alpha = 0.6f; setPadding(0, dp(18), 0, dp(2))
+        })
+        list.addView(TextView(act).apply {
+            text = tr("Ohne Eintrag geht ein Universum an das Ziel aus den Einstellungen (Broadcast oder Ziel-IP).",
+                "Without an entry a universe goes to the target from the settings (broadcast or target IP).")
+            textSize = 12f; alpha = 0.5f
+        })
+        for (u in unis) {
+            val v = outs[u]
+            val txt = when {
+                v == null -> tr("Standard (Einstellungen)", "Default (settings)")
+                v == "off" -> tr("aus", "off")
+                v.startsWith("artnet ") -> "Art-Net → " + v.removePrefix("artnet ").trim()
+                v == "artnet" -> tr("Standard (Einstellungen)", "Default (settings)")
+                else -> "$v – " + tr("geht auf Android nicht, Standard", "not on Android, default")
+            }
+            list.addView(LinearLayout(act).apply {
+                orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(8))
+                addView(TextView(act).apply { text = tr("Universum", "Universe") + " $u"; textSize = 14f }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(TextView(act).apply { text = "$txt  ✎"; textSize = 14f })
+                setOnClickListener { editOutput(u, v) }
+            })
+        }
+    }
+
+    private fun editOutput(u: Int, cur: String?) {
+        val labels = arrayOf(tr("Standard (Einstellungen)", "Default (settings)"), tr("An eine IP-Adresse …", "To an IP address …"), tr("Aus", "Off"))
+        AlertDialog.Builder(act).setTitle(tr("Ausgang Universum", "Output universe") + " $u").setItems(labels) { _, w ->
+            val m = store.readOutputs().toMutableMap()
+            when (w) {
+                0 -> { m.remove(u); store.writeOutputs(m); onOutputs(); onChanged(patchName) }
+                2 -> { m[u] = "off"; store.writeOutputs(m); onOutputs(); onChanged(patchName) }
+                else -> askName(tr("IP-Adresse (z. B. 192.168.1.50)", "IP address (e.g. 192.168.1.50)"),
+                    cur?.removePrefix("artnet")?.trim()?.takeIf { it.isNotEmpty() && it != "off" } ?: "") { ip ->
+                    val ok = Regex("^\\d{1,3}(\\.\\d{1,3}){3}$").matches(ip) && ip.split('.').all { it.toInt() <= 255 }
+                    if (!ok) { toast(tr("Keine gültige IP-Adresse", "Not a valid IP address")); return@askName }
+                    m[u] = "artnet $ip"; store.writeOutputs(m); onOutputs(); onChanged(patchName)
+                }
+            }
+        }.show()
     }
 
     // ------------------------------------------------------------------ patches

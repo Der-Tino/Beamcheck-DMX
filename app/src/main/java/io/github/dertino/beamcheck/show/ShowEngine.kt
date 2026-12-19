@@ -44,6 +44,8 @@ class Look {
     val colorFx = HashMap<String, FxSlot>()
     val beamFx = HashMap<String, FxSlot>()
     val moveFx = HashMap<String, FxSlot>()
+    /** Beam/optics channels set by hand (gobo, prism, zoom …): fixture → channel keyword → value. */
+    val raw = HashMap<String, HashMap<String, Int>>()
 
     fun copy(): Look = fromJson(toJson())
 
@@ -58,6 +60,7 @@ class Look {
             put("color", JSONObject().apply { color.forEach { (k, v) -> put(k, v) } })
             put("dimmer", num(dimmer)); put("pan", num(pan)); put("tilt", num(tilt))
             put("colorFx", fx(colorFx)); put("beamFx", fx(beamFx)); put("moveFx", fx(moveFx))
+            put("raw", JSONObject().apply { raw.forEach { (f, m) -> put(f, JSONObject().apply { m.forEach { (k, v) -> put(k, v) } }) } })
         }
     }
 
@@ -71,6 +74,9 @@ class Look {
                 for (i in 0 until a.length()) { val s = FxSlot.fromJson(a.getJSONObject(i)); s.members.forEach { m[it] = s } }
             }
             fx("colorFx", l.colorFx); fx("beamFx", l.beamFx); fx("moveFx", l.moveFx)
+            o.optJSONObject("raw")?.let { r ->
+                r.keys().forEach { f -> r.optJSONObject(f)?.let { m -> l.raw[f] = HashMap<String, Int>().apply { m.keys().forEach { k -> put(k, m.optInt(k)) } } } }
+            }
             return l
         }
     }
@@ -98,6 +104,10 @@ class ShowEngine {
     private var fadeFrom: Look? = null
     private var fadeStart = 0L
     var fadeMs = 0L
+
+    /** The frames of the last render (stage view). */
+    @Volatile var lastFrames: Map<Int, ByteArray> = emptyMap()
+        private set
 
     // show keys
     @Volatile var master = 1f
@@ -163,6 +173,7 @@ class ShowEngine {
                 val frame = frames.getOrPut(f.universe) { ByteArray(512) }
                 renderFixture(f, frame, b, k, from, strobeOn)
             }
+            lastFrames = frames
             return frames
         }
     }
@@ -215,6 +226,7 @@ class ShowEngine {
         val pan16 = (pan * 65535f).roundToInt().coerceIn(0, 65535)
         val tilt16 = (tilt * 65535f).roundToInt().coerceIn(0, 65535)
         val dim16 = (dim.coerceIn(0f, 1f) * 65535f).roundToInt()
+        val raw = look.raw[f.name]
         for ((i, c) in f.channels.withIndex()) {
             val slot = f.address - 1 + i
             if (slot !in 0 until 512) continue
@@ -240,7 +252,7 @@ class ShowEngine {
                 ChanKind.TILT -> tilt16 shr 8
                 ChanKind.TILT_FINE -> tilt16 and 0xFF
                 ChanKind.FOG -> if (smoke) 255 else c.rest
-                else -> c.rest
+                else -> raw?.get(c.kind.keyword) ?: c.rest
             }.coerceIn(0, 255)
             // highest takes precedence where devices overlap
             if (v > (frame[slot].toInt() and 0xFF)) frame[slot] = v.toByte()

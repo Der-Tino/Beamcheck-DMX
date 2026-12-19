@@ -131,6 +131,16 @@ class Importer(private val ctx: Context, private val store: ConfigStore) {
                         r.patch = importPatchText(file.substringBeforeLast('.'), String(data, Charsets.UTF_8), r)
                     file == "patch.${PatchFile.EXT}" || file == "patch.txt" ->
                         r.patch = importPatchText(stem, String(data, Charsets.UTF_8), r)
+                    file == "config.txt" -> {
+                        val outs = ConfigStore.parseOutputs(String(data, Charsets.UTF_8))
+                        if (outs.isNotEmpty()) {
+                            store.writeOutputs(store.readOutputs() + outs)
+                            r.lines.add(msg("${outs.size} Ausgänge übernommen", "${outs.size} outputs added"))
+                            if (outs.values.any { !it.startsWith("artnet") && it != "off" })
+                                r.lines.add(msg("USB-Ausgänge gehen auf Android nicht – diese Universen gehen per Art-Net raus.",
+                                    "USB outputs don't work on Android – those universes go out via Art-Net."))
+                        }
+                    }
                 }
             }
         }

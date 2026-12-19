@@ -41,6 +41,11 @@ class ShowPanel(
     private val controls = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), 0, dp(6), dp(12)) }
     private val controlsScroll = ScrollView(act).apply { addView(controls); isFillViewport = true }
     private val grid = SceneGridView(act)
+    private val stage = StageView(act)
+    private var showStage = false
+    private var gridSizeBtn: Button? = null
+    private lateinit var leftToggle: Button
+    private lateinit var arrangeBtn: Button
     private val hint = TextView(act).apply { alpha = 0.7f; setPadding(dp(8), dp(8), dp(8), dp(8)) }
 
     private var show: LoadedShow? = null
@@ -67,9 +72,17 @@ class ShowPanel(
     private val pageTabs = ArrayList<Button>()
     private var recording = false
     private var editing = false
+    private var savePending = false
+    // declared before init: the pages are built while the panel is constructed
+    private val forColor: (PatchedFixture) -> Boolean = { it.hasColor }
+    private val forDim: (PatchedFixture) -> Boolean = { it.lightOutput }
+    private val forMove: (PatchedFixture) -> Boolean = { it.canMove }
 
     init {
         grid.onTap = { onScene(it) }
+        stage.frames = { engine.lastFrames }
+        stage.onTap = { n -> val k = "f:$n"; if (!selection.remove(k)) selection.add(k); buildGroups(); buildPage(); syncStage() }
+        stage.onMoved = { saveSoon() }
         buildGridBox()
         buildControls()
         arrange()
@@ -102,15 +115,42 @@ class ShowPanel(
 
     private fun buildGridBox() {
         val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), 0, dp(6), 0) }
-        head.addView(TextView(act).apply { text = tr("SZENEN", "SCENES"); textSize = 13f; alpha = 0.7f },
-            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        recBtn = smallBtn("● REC") { recording = !recording; editing = false; refreshGrid() }
+        leftToggle = smallBtn("") { showStage = !showStage; updateLeft() }
+        head.addView(leftToggle)
+        head.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
+        recBtn = smallBtn("● REC") { recording = !recording; editing = false; if (showStage) { showStage = false; updateLeft() }; refreshGrid() }
         editBtn = smallBtn("✎") { editing = !editing; recording = false; refreshGrid() }
-        head.addView(recBtn); head.addView(editBtn)
-        head.addView(smallBtn("▦") { pickGridSize() })
+        arrangeBtn = smallBtn(tr("✥ Anordnen", "✥ Arrange")) {
+            stage.arranging = !stage.arranging
+            arrangeBtn.alpha = if (stage.arranging) 1f else 0.5f
+        }
+        arrangeBtn.alpha = 0.5f
+        head.addView(recBtn); head.addView(editBtn); head.addView(arrangeBtn)
+        head.addView(smallBtn("▦") { pickGridSize() }.also { gridSizeBtn = it })
         gridBox.addView(head)
         gridBox.addView(hint)
         gridBox.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        gridBox.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+        updateLeft()
+    }
+
+    /** Left side: scene pads or the stage. */
+    private fun updateLeft() {
+        leftToggle.text = if (showStage) tr("◉ BÜHNE  ⇄", "◉ STAGE  ⇄") else tr("▦ SZENEN  ⇄", "▦ SCENES  ⇄")
+        grid.visibility = if (showStage) View.GONE else View.VISIBLE
+        stage.visibility = if (showStage) View.VISIBLE else View.GONE
+        recBtn.visibility = if (showStage) View.GONE else View.VISIBLE
+        editBtn.visibility = if (showStage) View.GONE else View.VISIBLE
+        gridSizeBtn?.visibility = if (showStage) View.GONE else View.VISIBLE
+        arrangeBtn.visibility = if (showStage) View.VISIBLE else View.GONE
+        if (!showStage) { stage.arranging = false; arrangeBtn.alpha = 0.5f }
+        syncStage()
+    }
+
+    private fun syncStage() {
+        stage.selected = selection.filter { it.startsWith("f:") }.map { it.substring(2) }.toSet() +
+            (groups().filter { it.first in selection }.flatMap { g -> g.third.map { it.name } })
+        stage.invalidate()
     }
 
     private fun buildControls() {
@@ -140,7 +180,7 @@ class ShowPanel(
 
         // pages
         val tabs = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
-        for ((i, t) in listOf(tr("FARBE", "COLOUR"), "DIMMER", tr("BEWEGUNG", "MOVE")).withIndex()) {
+        for ((i, t) in listOf(tr("FARBE", "COLOUR"), "DIMMER", tr("BEWEGUNG", "MOVE"), tr("OPTIK", "BEAM")).withIndex()) {
             val b = smallBtn(t) { page = i; buildPage() }
             pageTabs.add(b)
             tabs.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
@@ -257,7 +297,7 @@ class ShowPanel(
                 setPadding(dp(12), 0, dp(12), 0)
                 setOnClickListener {
                     if (key == "*") selection.clear() else if (!selection.remove(key)) selection.add(key)
-                    buildGroups()
+                    buildGroups(); buildPage(); syncStage()
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginEnd = dp(6) })
         }
@@ -267,14 +307,12 @@ class ShowPanel(
     private fun selected(filter: (PatchedFixture) -> Boolean): List<PatchedFixture> {
         val s = show ?: return emptyList()
         val all = groups()
+        val singles = selection.filter { it.startsWith("f:") }.map { it.substring(2) }.toSet()
         val chosen = if (selection.isEmpty()) s.fixtures.toSet()
-        else all.filter { it.first in selection }.flatMap { it.third }.toSet()
+        else (all.filter { it.first in selection }.flatMap { it.third } + s.fixtures.filter { it.name in singles }).toSet()
         return s.fixtures.filter { it in chosen && filter(it) }
     }
 
-    private val forColor: (PatchedFixture) -> Boolean = { it.hasColor }
-    private val forDim: (PatchedFixture) -> Boolean = { it.lightOutput }
-    private val forMove: (PatchedFixture) -> Boolean = { it.canMove }
 
     // ------------------------------------------------------------------ pages
 
@@ -284,7 +322,8 @@ class ShowPanel(
         when (page) {
             0 -> colorPage()
             1 -> dimmerPage()
-            else -> movePage()
+            2 -> movePage()
+            else -> { opticsPage(); return }
         }
         fxParams()
     }
@@ -345,6 +384,63 @@ class ShowPanel(
         pageBox.addView(pad, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170)))
         pageBox.addView(smallBtn(tr("Mitte", "Centre")) { pad.px = 0.5f; pad.py = 0.5f; pad.invalidate(); pad.onChange?.invoke(0.5f, 0.5f) })
         fxGrid(if (Lang.de) ShowEngine.MOVE_FX_DE else ShowEngine.MOVE_FX_EN, { it.moveFx }, forMove)
+    }
+
+    /** Gobo, prism, zoom … straight from the fixture definitions of the chosen devices. */
+    private fun opticsPage() {
+        val kinds = listOf(ChanKind.GOBO, ChanKind.GOBO_ROTATION, ChanKind.PRISM, ChanKind.PRISM_ROTATION, ChanKind.ZOOM,
+            ChanKind.FOCUS, ChanKind.IRIS, ChanKind.FROST, ChanKind.ROTATION, ChanKind.EFFECT, ChanKind.EFFECT_SPEED, ChanKind.CTO)
+        val sel = selected { f -> kinds.any { f.has(it) } }
+        if (sel.isEmpty()) {
+            pageBox.addView(TextView(act).apply {
+                text = tr("Die gewählten Geräte haben keine Gobo-, Prisma-, Zoom- oder Fokus-Kanäle.",
+                    "The chosen fixtures have no gobo, prism, zoom or focus channels.")
+                alpha = 0.6f; setPadding(dp(4), dp(12), dp(4), dp(12))
+            })
+            return
+        }
+        for (k in kinds) {
+            val owners = sel.filter { it.has(k) }
+            if (owners.isEmpty()) continue
+            val ch = owners.first().channels.first { it.kind == k }
+            val named = ch.caps.filter { it.label.isNotBlank() && it.effect != Effect.Nothing }
+            val cur = engine.look.raw[owners.first().name]?.get(k.keyword) ?: ch.rest
+            if (named.size in 2..24) {
+                pageBox.addView(label(k.label().uppercase()))
+                var row: LinearLayout? = null
+                for ((i, cap) in named.withIndex()) {
+                    if (i % 4 == 0) row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }.also { pageBox.addView(it) }
+                    val on = cur in cap.min..cap.max
+                    row!!.addView(Button(act).apply {
+                        text = cap.label; isAllCaps = false; textSize = 11f; maxLines = 2
+                        background = if (on) bg(0xFF1E4A5A.toInt(), 0xFF40C0FF.toInt()) else bg(0xFF232323.toInt(), 0xFF444444.toInt())
+                        setOnClickListener { setRaw(owners, k) { c -> c.caps.firstOrNull { it.label.equals(cap.label, true) } ?: c.caps.getOrNull(ch.caps.indexOf(cap)) }; buildPage() }
+                    }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+                }
+                val last = row!!
+                for (i in named.size % 4 until 4) if (named.size % 4 != 0) last.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
+            } else {
+                pageBox.addView(sliderRow(k.label(), 255, cur, { "$it" }) { v ->
+                    val list = selected { it.has(k) }
+                    engine.edit { l -> list.forEach { l.raw.getOrPut(it.name) { HashMap() }[k.keyword] = v } }
+                })
+            }
+        }
+        pageBox.addView(smallBtn(tr("Optik zurücksetzen", "Reset beam")) {
+            engine.edit { l -> sel.forEach { l.raw.remove(it.name) } }
+            buildPage()
+        })
+    }
+
+    /** Sets channel [k] on every fixture to the middle of the slot [pick] finds in its own definition. */
+    private fun setRaw(list: List<PatchedFixture>, k: ChanKind, pick: (FixtureChannel) -> Capability?) {
+        engine.edit { l ->
+            for (f in list) {
+                val c = f.channels.firstOrNull { it.kind == k } ?: continue
+                val cap = pick(c) ?: continue
+                l.raw.getOrPut(f.name) { HashMap() }[k.keyword] = (cap.min + cap.max) / 2
+            }
+        }
     }
 
     private fun fxMap(l: Look) = when (page) { 0 -> l.colorFx; 1 -> l.beamFx; else -> l.moveFx }
@@ -495,15 +591,19 @@ class ShowPanel(
         hint.visibility = if (s == null || s.fixtures.isEmpty()) View.VISIBLE else View.GONE
         hint.text = tr("Noch keine Geräte gepatcht – im Tab „Patch“ Geräte anlegen oder einen Patch importieren.",
             "No fixtures patched yet – add fixtures or import a patch in the “Patch” tab.")
+        stage.fixtures = s?.fixtures.orEmpty()
+        stage.defaultLayout()
         buildGroups()
         buildPage()
         applyGridSize()
+        syncStage()
     }
 
     private fun load() {
         val f = dataFile ?: return
-        engine.edit { l -> l.color.clear(); l.dimmer.clear(); l.pan.clear(); l.tilt.clear(); l.colorFx.clear(); l.beamFx.clear(); l.moveFx.clear() }
+        engine.edit { l -> l.color.clear(); l.dimmer.clear(); l.pan.clear(); l.tilt.clear(); l.colorFx.clear(); l.beamFx.clear(); l.moveFx.clear(); l.raw.clear() }
         engine.noBlinder.clear(); engine.noStrobe.clear()
+        stage.pos.clear()
         if (!f.exists()) return
         try {
             val o = JSONObject(f.readText())
@@ -515,15 +615,15 @@ class ShowPanel(
             engine.strobeHz = o.optDouble("strobeHz", 10.0).toFloat()
             o.optJSONArray("noBlinder")?.let { a -> for (i in 0 until a.length()) engine.noBlinder.add(a.optString(i)) }
             o.optJSONArray("noStrobe")?.let { a -> for (i in 0 until a.length()) engine.noStrobe.add(a.optString(i)) }
+            o.optJSONObject("stage")?.let { st -> st.keys().forEach { n -> st.optJSONArray(n)?.let { a -> stage.pos[n] = a.optDouble(0).toFloat() to a.optDouble(1).toFloat() } } }
             o.optJSONObject("live")?.let { val l = Look.fromJson(it); engine.edit { cur ->
                 cur.color.putAll(l.color); cur.dimmer.putAll(l.dimmer); cur.pan.putAll(l.pan); cur.tilt.putAll(l.tilt)
-                cur.colorFx.putAll(l.colorFx); cur.beamFx.putAll(l.beamFx); cur.moveFx.putAll(l.moveFx)
+                cur.colorFx.putAll(l.colorFx); cur.beamFx.putAll(l.beamFx); cur.moveFx.putAll(l.moveFx); cur.raw.putAll(l.raw)
             } }
         } catch (_: Exception) {}
         updateTap()
     }
 
-    private var savePending = false
     private fun saveSoon() {
         if (savePending) return
         savePending = true
@@ -539,6 +639,7 @@ class ShowPanel(
             o.put("master", engine.master.toDouble()); o.put("strobeHz", engine.strobeHz.toDouble())
             o.put("noBlinder", JSONArray(engine.noBlinder.toList())); o.put("noStrobe", JSONArray(engine.noStrobe.toList()))
             o.put("live", synchronized(engine.lock) { engine.look.toJson() })
+            o.put("stage", JSONObject().apply { stage.pos.forEach { (n, p) -> put(n, JSONArray().put(p.first.toDouble()).put(p.second.toDouble())) } })
             val tmp = File(f.parentFile, f.name + ".tmp")
             tmp.writeText(o.toString())
             tmp.renameTo(f)

@@ -47,6 +47,9 @@ class ArtNetSender {
     @Volatile var provider: (() -> Map<Int, ByteArray>)? = null
         set(value) { field = value; wake(dirty = true) }
 
+    /** Own destination per universe (key present, value null = universe off); others go to [target]. */
+    @Volatile var routes: Map<Int, InetAddress?> = emptyMap()
+
     /** Called from the sender thread. fatal = sending has stopped. */
     var onError: ((message: String, fatal: Boolean) -> Unit)? = null
 
@@ -157,10 +160,13 @@ class ArtNetSender {
                 if (merged == null) frames[bu] = base
                 else for (i in 0 until DMX_CHANNELS) if ((base[i].toInt() and 0xFF) > (merged[i].toInt() and 0xFF)) merged[i] = base[i]
 
-                val dest = target
+                val fallback = target
+                val rts = routes
                 lastSentAt = SystemClock.elapsedRealtime()
-                if (dest != null) {
+                run {
                     for ((u, frame) in frames) {
+                        val dest = if (rts.containsKey(u)) rts[u] else fallback
+                        if (dest == null) continue
                         val changed = lastFrame[u]?.contentEquals(frame) != true
                         val due = lastSentAt - (lastSentU[u] ?: 0L) >= keepAliveMs
                         if (!continuous && !changed && !due) continue

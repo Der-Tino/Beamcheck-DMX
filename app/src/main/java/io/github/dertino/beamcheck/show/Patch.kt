@@ -194,6 +194,38 @@ class ConfigStore(private val ctx: Context) {
 
     fun deletePatch(name: String) { if (name.isNotEmpty()) patchFile(name).delete() }
 
+    // ---- outputs per universe ("output 0 = artnet 192.168.1.50", same words as the plugin's config.txt)
+
+    private val outputsFile get() = File(dir, "outputs.txt")
+
+    /** universe → "artnet", "artnet <ip>", "off" or a plugin USB output (not possible on Android). */
+    fun readOutputs(): Map<Int, String> = parseOutputs(outputsFile.takeIf { it.exists() }?.readText() ?: "")
+
+    fun writeOutputs(m: Map<Int, String>) {
+        outputsFile.writeText(buildString {
+            append("# Output per universe (no entry: Art-Net to the target in the settings)\n")
+            for ((u, v) in m.toSortedMap()) append("output ").append(u).append(" = ").append(v).append('\n')
+        })
+    }
+
+    companion object {
+        fun parseOutputs(text: String): Map<Int, String> {
+            val m = LinkedHashMap<Int, String>()
+            for (l in FixtureText.cleanLines(text)) {
+                val eq = l.indexOf('='); if (eq < 0) continue
+                val key = l.substring(0, eq).trim().lowercase()
+                val rest = when { key.startsWith("ausgang") -> key.removePrefix("ausgang"); key.startsWith("output") -> key.removePrefix("output"); else -> continue }
+                val u = rest.trim().toIntOrNull()?.takeIf { it in 0..32767 } ?: continue
+                var v = l.substring(eq + 1).trim().replace(Regex("\\s+"), " ")
+                val w = v.lowercase()
+                if (w == "aus" || w == "none" || w == "nichts") v = "off"
+                if (w.startsWith("art-net")) v = "artnet" + v.substring(7)
+                m[u] = v
+            }
+            return m
+        }
+    }
+
     /** Own fixtures: id (file stem, lower case) → file. */
     fun fixtureFiles(): List<Pair<String, File>> {
         val out = ArrayList<Pair<String, File>>()

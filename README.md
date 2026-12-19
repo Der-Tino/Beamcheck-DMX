@@ -22,6 +22,8 @@ No ads, no tracking, no account.
 - **Colour page** – 16 colours incl. warm white and UV, plus 8 colour effects (rainbow, chase, alternate, fade, random, wave, split, flash) with colours A/B
 - **Dimmer page** – intensity plus 8 beam effects (chase, wave, pulse, sparkle, bounce, odd/even, ramp, beat strobe)
 - **Move page** – X/Y pad for pan/tilt plus 8 movement effects (circle, figure 8, pan sweep, tilt nod, square, ellipse, random, fan)
+- **Beam page** – gobo, prism, zoom, focus, iris, frost … with the slots from the fixture definitions
+- **Stage view** – every fixture glows in the colour it outputs right now (strobe included); tap fixtures to select them, *Arrange* to drag them to where they hang
 - **Effects follow the tempo** – speed in beats (¼ … 32), size and fan (spread across the fixtures)
 - **Master** dimmer, strobe rate, scene fade time; choose which fixtures take part in blinder and strobe
 - Fixtures with a strobe channel strobe by themselves, colour wheels pick the nearest colour, RGBW fixtures use their white LED for white
@@ -32,6 +34,7 @@ No ads, no tracking, no account.
 - Modes, number of identical devices, universe and start address (the next free one is suggested)
 - **Import** via *Import …*, Android's *Share* or *Open with*: `.dmxpatch` and `.fixture` from the DMX Bridge plugin, the **whole plugin folder as `.zip`**, QLC+ projects (`.qxw`) and QLC+ fixtures (`.qxf`)
 - Several named patches; each patch keeps its own scenes
+- **Outputs per universe** – its own Art-Net IP or off (no entry: the target from the settings); taken over from the plugin's `config.txt` when importing the folder
 
 **Fader tab – send DMX**
 - **Any universe** – full 15-bit Art-Net port address (0–32767)

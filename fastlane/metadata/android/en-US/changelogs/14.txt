@@ -1,0 +1,5 @@
+Fixes a crash when opening the Show tab.
+Stage view on the Show page: every fixture lights up as it outputs; tap fixtures to select them, arrange them by dragging.
+New BEAM page: gobo, prism, zoom, focus, iris, frost … straight from the fixture definitions.
+Outputs per universe (Patch tab): own Art-Net IP or off, also imported from the DMX Bridge plugin's config.txt.
+The old Pads code is gone.
