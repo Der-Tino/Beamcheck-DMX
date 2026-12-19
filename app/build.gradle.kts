@@ -30,6 +30,9 @@ android {
         jvmTarget = "17"
     }
 
+    // engine tests run on the JVM: Android calls (SystemClock, Color) return defaults there
+    testOptions { unitTests.isReturnDefaultValues = true }
+
     // F-Droid: no Google-encrypted dependency metadata in the APK
     dependenciesInfo {
         includeInApk = false
