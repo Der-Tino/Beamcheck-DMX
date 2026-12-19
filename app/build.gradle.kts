@@ -39,3 +39,8 @@ android {
 
 // No dependencies besides the Kotlin standard library on purpose:
 // plain Android framework only, nothing proprietary, nothing to track.
+
+dependencies {
+    // tests only – nothing of this ends up in the app
+    testImplementation("junit:junit:4.13.2")
+}
