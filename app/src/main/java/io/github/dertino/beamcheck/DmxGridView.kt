@@ -21,6 +21,11 @@ class DmxGridView @JvmOverloads constructor(
     var format: Format = Format.DEC
         set(value) { field = value; invalidate() }
 
+    /** No signal any more: the last values stay visible, but greyed out. */
+    var stale = false
+        set(value) { if (field != value) { field = value; invalidate() } }
+    private val stalePaint = Paint().apply { color = Color.argb(0x55, 0x80, 0x80, 0x80) }
+
     private val values = IntArray(512)
     private val changedAt = LongArray(512)
     private var hasData = false
@@ -83,9 +88,9 @@ class DmxGridView @JvmOverloads constructor(
 
             if (v > 0) {
                 val barH = cellHeight * v / 255f
-                canvas.drawRect(left, top + cellHeight - barH, left + cellW, top + cellHeight, barPaint)
+                canvas.drawRect(left, top + cellHeight - barH, left + cellW, top + cellHeight, if (stale) stalePaint else barPaint)
             }
-            if (now - changedAt[i] < FLASH_MS) {
+            if (!stale && now - changedAt[i] < FLASH_MS) {
                 canvas.drawRect(left, top, left + cellW, top + cellHeight, flashPaint)
             }
             canvas.drawText((i + 1).toString(), left + 3 * density, top + 11 * density, numberPaint)
@@ -94,7 +99,7 @@ class DmxGridView @JvmOverloads constructor(
                 Format.HEX -> "%02X".format(v)
                 Format.PERCENT -> "${(v * 100 + 127) / 255}%"
             }
-            canvas.drawText(text, left + cellW / 2, top + cellHeight - 8 * density, if (v == 0) zeroPaint else valuePaint)
+            canvas.drawText(text, left + cellW / 2, top + cellHeight - 8 * density, if (v == 0 || stale) zeroPaint else valuePaint)
         }
         for (c in 1 until columns) canvas.drawLine(c * cellW, 0f, c * cellW, height.toFloat(), gridPaint)
         for (r in 0..512 / columns) canvas.drawLine(0f, r * cellHeight, width.toFloat(), r * cellHeight, gridPaint)

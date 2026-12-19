@@ -661,11 +661,14 @@ class MainActivity : Activity() {
         val snap = monitor.snapshot()
         val uni = monitor.watchedUniverse
         val rate = snap.sources.filter { it.universe == uni }.sumOf { it.packetsPerSecond }
-        monitorStatus.text = if (snap.universeData == null) {
-            getString(R.string.monitor_waiting, uni)
-        } else {
-            getString(R.string.monitor_status, uni, rate, formatAge(snap.universeAgeMs))
+        // nothing for a few seconds: no signal – the last values stay, greyed out
+        val stale = snap.universeData != null && snap.universeAgeMs > STALE_MS
+        monitorStatus.text = when {
+            snap.universeData == null -> getString(R.string.monitor_waiting, uni)
+            stale -> getString(R.string.monitor_stale, uni, formatAge(snap.universeAgeMs))
+            else -> getString(R.string.monitor_status, uni, rate, formatAge(snap.universeAgeMs))
         }
+        dmxGrid.stale = stale
         dmxGrid.setData(snap.universeData)
 
         // Active universes as buttons (rebuilt only when the set changes)
@@ -1131,6 +1134,7 @@ class MainActivity : Activity() {
         private const val TAB_SCOPE = 2
         private const val TAB_PADS = 3   // removed; old saved tab → Show
         private const val TAB_SHOW = 4
+        private const val STALE_MS = 3000L
         private const val TAB_PATCH = 5
         private const val KEY_PATCH = "show_patch"
         private const val REQ_IMPORT = 41

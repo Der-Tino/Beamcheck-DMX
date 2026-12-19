@@ -1,0 +1,1 @@
+Monitor: when a universe has had no signal for 3 seconds, the last values stay visible but greyed out, and the status line says "no signal since …".
