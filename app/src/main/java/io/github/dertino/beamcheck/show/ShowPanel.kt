@@ -337,13 +337,13 @@ class ShowPanel(
 
     private fun movePage() {
         val pad = XYPadView(act)
-        selected(forMove).firstOrNull()?.let { pad.x = engine.look.pan[it.name] ?: 0.5f; pad.y = engine.look.tilt[it.name] ?: 0.5f }
+        selected(forMove).firstOrNull()?.let { pad.px = engine.look.pan[it.name] ?: 0.5f; pad.py = engine.look.tilt[it.name] ?: 0.5f }
         pad.onChange = { x, y ->
             val list = selected(forMove)
             engine.edit { l -> for (f in list) { l.pan[f.name] = x; l.tilt[f.name] = y } }
         }
         pageBox.addView(pad, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170)))
-        pageBox.addView(smallBtn(tr("Mitte", "Centre")) { pad.x = 0.5f; pad.y = 0.5f; pad.invalidate(); pad.onChange?.invoke(0.5f, 0.5f) })
+        pageBox.addView(smallBtn(tr("Mitte", "Centre")) { pad.px = 0.5f; pad.py = 0.5f; pad.invalidate(); pad.onChange?.invoke(0.5f, 0.5f) })
         fxGrid(if (Lang.de) ShowEngine.MOVE_FX_DE else ShowEngine.MOVE_FX_EN, { it.moveFx }, forMove)
     }
 

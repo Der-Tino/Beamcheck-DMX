@@ -100,8 +100,8 @@ class SceneGridView(ctx: Context) : View(ctx) {
 
 /** Position pad for pan/tilt. */
 class XYPadView(ctx: Context) : View(ctx) {
-    var x = 0.5f
-    var y = 0.5f
+    var px = 0.5f
+    var py = 0.5f
     var onChange: ((Float, Float) -> Unit)? = null
     private val d = resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -113,17 +113,17 @@ class XYPadView(ctx: Context) : View(ctx) {
         c.drawLine(width / 2f, 0f, width / 2f, height.toFloat(), p)
         c.drawLine(0f, height / 2f, width.toFloat(), height / 2f, p)
         p.color = 0xFFFFB300.toInt()
-        c.drawCircle(x * width, (1f - y) * height, 9f * d, p)
+        c.drawCircle(px * width, (1f - py) * height, 9f * d, p)
         p.textSize = 11f * d; p.color = 0xFF777777.toInt()
         c.drawText("PAN ↔  TILT ↕", 8f * d, height - 8f * d, p)
     }
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
-        x = (e.x / width).coerceIn(0f, 1f)
-        y = 1f - (e.y / height).coerceIn(0f, 1f)
+        px = (e.x / width).coerceIn(0f, 1f)
+        py = 1f - (e.y / height).coerceIn(0f, 1f)
         invalidate()
-        onChange?.invoke(x, y)
+        onChange?.invoke(px, py)
         return true
     }
 }
