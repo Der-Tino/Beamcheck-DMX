@@ -72,6 +72,8 @@ class PadGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
 
     var pads: List<Pad> = emptyList()
     var active: BooleanArray = BooleanArray(Pad.COUNT)
+    /** Program mode: empty pads show a "+" (outside it they are just dark). */
+    var editMode = false
 
     /** A finger went down on a pad. */
     var onPress: ((Int) -> Unit)? = null
@@ -113,8 +115,10 @@ class PadGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
                 c.drawRoundRect(cr, rad, rad, fill)
                 stroke.strokeWidth = 1f * density; stroke.color = 0xFF333333.toInt()
                 c.drawRoundRect(cr, rad, rad, stroke)
-                small.textSize = 22f * density; small.color = 0xFF444444.toInt()
-                c.drawText("+", cr.centerX(), cr.centerY() + 8f * density, small)
+                if (editMode) {
+                    small.textSize = 22f * density; small.color = 0xFF777777.toInt()
+                    c.drawText("+", cr.centerX(), cr.centerY() + 8f * density, small)
+                }
                 continue
             }
             // unlit: a dark tint of the pad colour; lit: the colour itself with a bright rim
@@ -157,7 +161,7 @@ class PadGridView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet? =
                 val p = padAt(e.getX(idx), e.getY(idx))
                 if (p >= 0) {
                     pointerPad[e.getPointerId(idx)] = p
-                    performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    if (editMode || pads.getOrNull(p)?.used == true) performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                     onPress?.invoke(p)
                 }
             }

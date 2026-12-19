@@ -95,4 +95,5 @@
     <string name="save">Speichern</string>
     <string name="pad_preview">Das Pad leuchtet, während du es bearbeitest.</string>
     <string name="tab_scope_desc">Tinotronix (Vollbild – EXIT oder Zurück zum Verlassen)</string>
+    <string name="pads_hint_empty">Noch keine Pads – mit ✎ Programmieren belegen</string>
 </resources>

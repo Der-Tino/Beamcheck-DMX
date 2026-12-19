@@ -39,7 +39,7 @@ No fixture library, no patching, no MIDI, no setup wizard. No ads, no tracking, 
 
 **Pads tab – sampler grid**
 - **4×4 pad grid** – 16 programmable light presets, each with its own colour, dimmer and choice of lamps
-- **Toggle**, **Flash** (only while held) or **Scene** (switches the other scenes off; toggle pads stay on top), multi-touch
+- **Toggle**, **Flash** (only while held) or **Scene** (switches the other scenes off; toggle pads stay on top), multi-touch; pads are only programmed in program mode, so a stray tap during the show does nothing
 - **Master** dimmer for all lamps
 - **STROBE** (hold, 1–20 Hz) – lamps with an `S` channel use their own strobe, the others are blinked by the app
 - **BLINDER** (hold) – every lamp full white, ignoring the master

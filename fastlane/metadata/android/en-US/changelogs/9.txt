@@ -1,0 +1,1 @@
+Pads: programming only in program mode. During the show a tap on an empty pad does nothing.

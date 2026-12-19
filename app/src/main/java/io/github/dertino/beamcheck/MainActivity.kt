@@ -521,7 +521,11 @@ class MainActivity : Activity() {
         padGrid.onRelease = { i -> onPadRelease(i) }
 
         padsSendSwitch.setOnCheckedChangeListener { _, on -> if (sendSwitch.isChecked != on) sendSwitch.isChecked = on }
-        padsEdit.setOnCheckedChangeListener { _, _ -> updatePadsHint() }
+        padsEdit.setOnCheckedChangeListener { _, on ->
+            padGrid.editMode = on
+            padGrid.invalidate()
+            updatePadsHint()
+        }
         findViewById<Button>(R.id.padsAllOff).setOnClickListener {
             padActive.fill(false); padGrid.invalidate(); pushDmx()
         }
@@ -596,6 +600,7 @@ class MainActivity : Activity() {
         if (!::padsHint.isInitialized) return
         padsHint.setText(when {
             padsEdit.isChecked -> R.string.pads_hint_edit
+            pads.none { it.used } -> R.string.pads_hint_empty
             !sendSwitch.isChecked -> R.string.pads_hint_nosend
             else -> R.string.pads_hint
         })
@@ -603,7 +608,9 @@ class MainActivity : Activity() {
 
     private fun onPadPress(i: Int) {
         val pad = pads[i]
-        if (padsEdit.isChecked || !pad.used) { editPad(i); return }
+        // programming happens only in program mode; during the show an empty pad does nothing
+        if (padsEdit.isChecked) { editPad(i); return }
+        if (!pad.used) return
         when (pad.mode) {
             Pad.MODE_FLASH -> padActive[i] = true
             Pad.MODE_EXCLUSIVE -> {
@@ -725,6 +732,7 @@ class MainActivity : Activity() {
             previewCopy = null
             padGrid.pads = pads
             padGrid.invalidate()
+            updatePadsHint()
             pushDmx()
         }
         dialog.show()
