@@ -363,7 +363,8 @@ class MainActivity : Activity() {
         findViewById<View>(R.id.tabPatch).setOnClickListener { showTab(TAB_PATCH) }
         sender.provider = { showEngine.render() }
         loadPatch(prefs.getString(KEY_PATCH, "") ?: "")
-        handleIncoming(intent)
+        // after onCreate has set everything up
+        ui.post { handleIncoming(intent) }
     }
 
     /** Loads a patch in the background (the library may need unpacking first). */
