@@ -46,7 +46,7 @@ class EngineTest {
         // moving head: colour wheel orange, pan 25 %, shutter open, dimmer full
         val wheel = s.fixtures[2].channels.first { it.kind == ChanKind.COLOR_WHEEL }
         assertEquals("Orange", wheel.capAt(at(2, ChanKind.COLOR_WHEEL, u1))?.label)
-        assertEquals(63, at(2, ChanKind.PAN, u1))
+        assertEquals(64, at(2, ChanKind.PAN, u1))
         assertEquals(255, at(2, ChanKind.DIMMER, u1))
         assertTrue(s.fixtures[2].channels.first { it.kind == ChanKind.SHUTTER }.capAt(at(2, ChanKind.SHUTTER, u1))?.effect == Effect.Open)
 

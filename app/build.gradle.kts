@@ -46,6 +46,7 @@ android {
 dependencies {
     // tests only – nothing of this ends up in the app
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")  // the real org.json instead of the Android stub
 }
 
 tasks.withType<Test> {
