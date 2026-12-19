@@ -45,7 +45,7 @@ jobs:
           set +e
           ./gradlew testDebugUnitTest --no-daemon -i > test.log 2>&1
           s=$?
-          grep -E "^(parsed|  [A-Z]|moving head|name |PAR |Wall|Spot|group )|FAILED|Exception" test.log | head -80
+          grep -E "parsed |moving head|LibraryParseTest|FAILED|Exception|^    [A-Z].*: |^ *(PAR|Wall|Spot|group) " test.log | head -80
           exit $s
 
       - name: Rename APK

@@ -44,3 +44,7 @@ dependencies {
     // tests only – nothing of this ends up in the app
     testImplementation("junit:junit:4.13.2")
 }
+
+tasks.withType<Test> {
+    testLogging { showStandardStreams = true; events("passed", "failed") }
+}
