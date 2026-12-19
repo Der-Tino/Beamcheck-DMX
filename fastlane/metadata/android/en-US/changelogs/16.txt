@@ -1,0 +1,1 @@
+Monitor fix: after a Wi-Fi change or coming back from the background the receiver opens a fresh socket on the current network (before, it could stay deaf until listening was switched off and on). Sending rebinds as well.

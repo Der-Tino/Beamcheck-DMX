@@ -205,6 +205,8 @@ class MainActivity : Activity() {
         super.onStart()
         // coming back to the monitor or the scope: listen again
         if ((currentTab == TAB_MONITOR || currentTab == TAB_SCOPE) && !listenSwitch.isChecked) listenSwitch.isChecked = true
+        // back from the background: Android may have cut the old socket off – open a fresh one
+        else if (monitor.isRunning) restartListening()
     }
 
     override fun onResume() {
@@ -645,7 +647,31 @@ class MainActivity : Activity() {
 
     // --- Status (runs every REFRESH_MS while the app is visible) -------------
 
+    private var lastNetCheck = 0L
+
+    /**
+     * Wi-Fi changed (reconnect, other access point, back from the background): sockets bound to
+     * the old network receive and send nothing any more – rebind both.
+     */
+    private fun checkNetwork() {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastNetCheck < 2000) return
+        lastNetCheck = now
+        if (!monitor.isRunning && !sendSwitch.isChecked) return
+        val local = NetUtil.findLocalNetwork(this) ?: return
+        if (monitor.isRunning && local.network != monitor.boundNetwork) restartListening()
+        if (sendSwitch.isChecked && local.network != sender.network) updateTarget()
+    }
+
+    private fun restartListening() {
+        monitor.stop()
+        val local = NetUtil.findLocalNetwork(this) ?: return
+        monitor.ownAddress = local.localAddress
+        monitor.start(local.network)
+    }
+
     private fun updateStatus() {
+        checkNetwork()
         if (sendSwitch.isChecked) {
             val t = sender.target?.hostAddress ?: "–"
             targetText.text = getString(R.string.sent_status, t, localNet?.name ?: "–", sender.packetsPerSecond)

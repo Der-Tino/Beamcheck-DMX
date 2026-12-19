@@ -70,15 +70,23 @@ class ArtNetMonitor {
     private val nodes = LinkedHashMap<String, Node>()
 
     @Volatile private var running = false
+    /** Bumped on every start: an old receiver thread that is still shutting down must not touch the new one. */
+    @Volatile private var generation = 0
     @Volatile private var socket: DatagramSocket? = null
     private var thread: Thread? = null
 
     val isRunning: Boolean get() = running
 
+    /** The network the receiver is bound to (to notice a Wi-Fi change). */
+    @Volatile var boundNetwork: Network? = null
+        private set
+
     fun start(network: Network?) {
         if (running) return
+        boundNetwork = network
         running = true
-        thread = Thread({ loop(network) }, "artnet-monitor").apply {
+        val gen = ++generation
+        thread = Thread({ loop(network, gen) }, "artnet-monitor").apply {
             isDaemon = true
             start()
         }
@@ -162,9 +170,10 @@ class ArtNetMonitor {
         }
     }
 
-    private fun loop(network: Network?) {
+    private fun loop(network: Network?, gen: Int) {
         val buf = ByteArray(1024)
         val packet = DatagramPacket(buf, buf.size)
+        var mine: DatagramSocket? = null
         try {
             val s = DatagramSocket(null).apply {
                 reuseAddress = true
@@ -173,25 +182,28 @@ class ArtNetMonitor {
             }
             network?.bindSocket(s)
             s.bind(InetSocketAddress(ArtNetSender.ARTNET_PORT))
+            mine = s
             socket = s
 
-            while (running) {
+            while (running && gen == generation) {
                 try {
                     packet.length = buf.size
                     s.receive(packet)
                 } catch (_: SocketTimeoutException) {
                     continue
                 }
-                handle(buf, packet.length, packet.address)
+                // a malformed packet must never kill the receiver
+                try { handle(buf, packet.length, packet.address) } catch (_: RuntimeException) {}
             }
         } catch (e: IOException) {
-            if (running) {
+            if (running && gen == generation) {
                 running = false
                 onError?.invoke("Monitor stopped: ${e.message}", true)
             }
         } finally {
-            socket?.close()
-            socket = null
+            // only our own socket: after a quick stop/start the new thread's socket must stay open
+            mine?.close()
+            if (socket === mine) socket = null
         }
     }
 
