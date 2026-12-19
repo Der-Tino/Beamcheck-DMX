@@ -1,17 +1,37 @@
-# Beamcheck DMX
+# TinoDMX
 
 [![Build APK](https://github.com/Der-Tino/Beamcheck-DMX/actions/workflows/build.yml/badge.svg)](https://github.com/Der-Tino/Beamcheck-DMX/actions/workflows/build.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
-**A dead-simple Android app for testing DMX fixtures over Art-Net.**
+**A live light show controller and DMX test tool for Android – over Art-Net.**
 
-Pick a universe, add channels, move faders. That's it.
+Patch your fixtures from a library of 1781 devices, then play the show from big scene pads – colour, dimmer and movement effects in time with the music, plus blackout, smoke, strobe and blinder keys. Inspired by the Wolfmix: quick to learn, nothing technical in the way.
 
-No fixture library, no patching, no MIDI, no setup wizard. No ads, no tracking, no account. Built for that moment when you just need to know: *does this lamp, fog machine or Art-Net node actually respond?*
+Patches and fixtures are the same files as in the [DMX Bridge plugin](https://github.com/Der-Tino/MIDI-ArtNet-Bridge-Plugin) for Reaper, and QLC+ projects can be imported. The test tools from the old *Beamcheck DMX* are all still there: faders, Art-Net monitor and the Tinotronix scope.
+
+No ads, no tracking, no account.
 
 ---
 
 ## Features
+
+**Show tab – play the light**
+- **Scene pads** – 4×4 on phones, 5×5 / 6×6 on tablets (selectable); *● REC* and tap a pad to store the current look, tap to recall it (with a fade time), *✎* to rename or delete
+- **Show keys** – BLACKOUT, SMOKE (fog channels while held), STROBE, BLINDER, **TAP** tempo (hold to type the BPM)
+- **Fixture groups** – every patch line and every group from the patch; pick several, *All* by default
+- **Colour page** – 16 colours incl. warm white and UV, plus 8 colour effects (rainbow, chase, alternate, fade, random, wave, split, flash) with colours A/B
+- **Dimmer page** – intensity plus 8 beam effects (chase, wave, pulse, sparkle, bounce, odd/even, ramp, beat strobe)
+- **Move page** – X/Y pad for pan/tilt plus 8 movement effects (circle, figure 8, pan sweep, tilt nod, square, ellipse, random, fan)
+- **Effects follow the tempo** – speed in beats (¼ … 32), size and fan (spread across the fixtures)
+- **Master** dimmer, strobe rate, scene fade time; choose which fixtures take part in blinder and strobe
+- Fixtures with a strobe channel strobe by themselves, colour wheels pick the nearest colour, RGBW fixtures use their white LED for white
+- Several universes at once, all at the steady output rate
+
+**Patch tab – what hangs where**
+- **Fixture library** with 1781 QLC+ fixtures (searchable), the generic templates and your own fixtures
+- Modes, number of identical devices, universe and start address (the next free one is suggested)
+- **Import** via *Import …*, Android's *Share* or *Open with*: `.dmxpatch` and `.fixture` from the DMX Bridge plugin, the **whole plugin folder as `.zip`**, QLC+ projects (`.qxw`) and QLC+ fixtures (`.qxf`)
+- Several named patches; each patch keeps its own scenes
 
 **Fader tab – send DMX**
 - **Any universe** – full 15-bit Art-Net port address (0–32767)
@@ -36,13 +56,6 @@ No fixture library, no patching, no MIDI, no setup wizard. No ads, no tracking, 
 - **Quick colours** (red, amber, blue, warm white …) plus R/G/B/W/A/UV sliders, applied live
 - **All colour** – one colour for every ticked lamp at once
 - **Presets** – save the current channels and lamps under a name and recall them with one tap
-
-**Pads tab – sampler grid**
-- **4×4 pad grid** – 16 programmable light presets, each with its own colour, dimmer and choice of lamps
-- **Toggle**, **Flash** (only while held) or **Scene** (switches the other scenes off; toggle pads stay on top), multi-touch; pads are only programmed in program mode, so a stray tap during the show does nothing
-- **Master** dimmer for all lamps
-- **STROBE** (hold, 1–20 Hz) – in program mode you choose which lamps strobe, and per lamp whether its own `S` channel is used or the app blinks it
-- **BLINDER** (hold) – the chosen lamps go to full on the colour channels you pick per lamp (e.g. only W), ignoring the master
 
 **Tinotronix tab – phosphor scope**
 - A DMX scope after the Tektronix 475, ported from the MIDI ArtNet Bridge plugin: aluminium frame, CRT with graticule, knurled knobs
@@ -103,6 +116,8 @@ Local build (JDK 17 and Android SDK required):
 Bug reports and pull requests are welcome. Please keep it simple: this app is meant to stay a quick test tool, not a lighting console.
 
 ## Credits
+
+- Fixture library: [QLC+ fixture definitions](https://github.com/mcallegari/qlcplus) (Apache License 2.0, see `app/src/main/assets/library/QLCPLUS-LICENSE.txt`)
 
 The Tinotronix scope uses **Share Tech Mono** by Carrois Type Design (Ralph du Carrois), licensed under the SIL Open Font License 1.1 (`app/src/main/assets/fonts/ShareTechMono-OFL.txt`).
 

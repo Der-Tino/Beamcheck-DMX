@@ -1,0 +1,4 @@
+Beamcheck DMX is now TinoDMX – a live light show controller (new app ID: uninstall the old app first).
+New Show tab: scene pads (4×4 to 6×6), blackout, smoke, strobe, blinder, tap tempo, fixture groups, colour/dimmer/movement pages with 24 effects in time with the music.
+New Patch tab: 1781 QLC+ fixtures, generic templates, own fixtures; import from the DMX Bridge plugin (.dmxpatch, .fixture, whole folder as .zip) and QLC+ (.qxw, .qxf) via file picker, Share or Open with.
+Several universes at once. The Pads tab is replaced by the Show tab.
