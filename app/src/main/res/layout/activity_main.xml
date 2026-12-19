@@ -21,7 +21,12 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/tab_fader"
-            android:textSize="16sp" />
+            android:textSize="16sp"
+            android:maxLines="1"
+            android:paddingHorizontal="2dp"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMaxTextSize="16sp" />
 
         <Button
             android:id="@+id/tabPads"
@@ -30,7 +35,12 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/tab_pads"
-            android:textSize="16sp" />
+            android:textSize="16sp"
+            android:maxLines="1"
+            android:paddingHorizontal="2dp"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMaxTextSize="16sp" />
 
         <Button
             android:id="@+id/tabMonitor"
@@ -39,16 +49,29 @@
             android:layout_height="wrap_content"
             android:layout_weight="1"
             android:text="@string/tab_monitor"
-            android:textSize="16sp" />
+            android:textSize="16sp"
+            android:maxLines="1"
+            android:paddingHorizontal="2dp"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMaxTextSize="16sp" />
 
         <Button
             android:id="@+id/tabScope"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="0dp"
             android:layout_height="wrap_content"
-            android:layout_weight="1.3"
+            android:layout_weight="1.5"
+            android:contentDescription="@string/tab_scope_desc"
+            android:drawableEnd="@drawable/ic_fullscreen"
+            android:drawablePadding="4dp"
             android:text="Tinotronix"
-            android:textSize="16sp" />
+            android:textSize="16sp"
+            android:maxLines="1"
+            android:paddingHorizontal="2dp"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMaxTextSize="16sp" />
 
         <Button
             android:id="@+id/settingsButton"

@@ -95,4 +95,5 @@
     <string name="pad_clear">Clear</string>
     <string name="save">Save</string>
     <string name="pad_preview">The pad lights while you edit it.</string>
+    <string name="tab_scope_desc">Tinotronix (full screen – EXIT or back to leave)</string>
 </resources>
