@@ -47,7 +47,8 @@ No ads, no tracking, no account.
 - **Blackout button**, remembers your channels, values and settings
 
 **Monitor tab – see what's on the network**
-- **Live grid of all 512 channels** of any universe, with level bars and changed values lighting up
+- **Live grid of all 512 channels** on one screen – 8, 16 or 32 columns (auto by width), level bars, changed values light up, greyed out when the signal is gone
+- **Universe stepper and slider** to flick through universes quickly
 - **DEC / HEX / %** display
 - **Active universes** – every universe currently on the network, tap to view it
 - **Senders** – who is sending which universe, with packets per second. Spots a second controller fighting over your universe instantly
