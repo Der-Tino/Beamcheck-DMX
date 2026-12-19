@@ -1,0 +1,1 @@
+Tinotronix: the tab bar is gone in full screen; the new EXIT button on the panel (or the back gesture) returns to the previous tab.

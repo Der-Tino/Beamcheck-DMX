@@ -139,6 +139,7 @@ class MainActivity : Activity() {
         scopeView.monitor = monitor
         scopeView.prefs = prefs
         scopeView.onSourceStep = { stepScopeSource(it) }
+        scopeView.onExit = { leaveScope() }
 
         sender.onError = { message, fatal ->
             runOnUiThread {
@@ -332,8 +333,23 @@ class MainActivity : Activity() {
 
     // --- Tabs ------------------------------------------------------------------
 
+    /** Back from the scope to the tab it was opened from. */
+    private fun leaveScope() = showTab(if (previousTab == TAB_SCOPE) TAB_FADER else previousTab)
+
+    @Deprecated("Back gesture / back key; still delivered because the app doesn't opt into predictive back")
+    override fun onBackPressed() {
+        if (currentTab == TAB_SCOPE) leaveScope() else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    private var previousTab = TAB_FADER
+
     private fun showTab(tab: Int) {
+        if (tab != currentTab && currentTab != TAB_SCOPE) previousTab = currentTab
         currentTab = tab
+        // the scope gets the whole screen: no tab bar (EXIT or the back gesture lead out)
+        val bar = if (tab == TAB_SCOPE) View.GONE else View.VISIBLE
+        findViewById<View>(R.id.tabBar).visibility = bar
+        findViewById<View>(R.id.tabDivider).visibility = bar
         faderPage.visibility = if (tab == TAB_FADER) View.VISIBLE else View.GONE
         monitorPage.visibility = if (tab == TAB_MONITOR) View.VISIBLE else View.GONE
         scopePage.visibility = if (tab == TAB_SCOPE) View.VISIBLE else View.GONE

@@ -57,6 +57,8 @@ class TinotronixScopeView @JvmOverloads constructor(
 
     /** SOURCE knob turned: +1 / -1 → the activity picks the sender's next / previous universe. */
     var onSourceStep: ((Int) -> Unit)? = null
+    /** The EXIT button: leave the scope. */
+    var onExit: (() -> Unit)? = null
 
     var prefs: SharedPreferences? = null
         set(value) { field = value; loadPrefs() }
@@ -331,6 +333,9 @@ class TinotronixScopeView @JvmOverloads constructor(
         textAt(c, "VALUE", VAL_WIN.centerX(), VAL_WIN.bottom + 11f, 8.5f, ink)
 
         ScopeDraw.pistachioPlate(c, STRIP)
+        ScopeDraw.pistachioPlate(c, EXIT_STRIP)
+        ScopeDraw.grime(c, EXIT_STRIP, 3f, 0x2F9D1C4B, 6f, 0.7f, warm = true)
+        ScopeDraw.dryBrush(c, EXIT_STRIP, 0x66B1A9D3, 0.6f)
         ScopeDraw.pistachioPlate(c, FPLATE)
         textAt(c, "DISPLAY", FPLATE.left - 8f, PLATE_Y0, 8.5f, ink, Align.RIGHT)
         ScopeDraw.grime(c, STRIP, 3f, 0x550C7DC3, 6f, 0.7f, warm = true)
@@ -805,6 +810,7 @@ class TinotronixScopeView @JvmOverloads constructor(
 
         ScopeDraw.bakeliteButton(c, MEM_R, "MEMORY", memory, 0x3C6EF372)
         ScopeDraw.bakeliteButton(c, CLR_R, "CLEAR", clearDown, 0xA54FF53A.toInt())
+        ScopeDraw.bakeliteButton(c, EXIT_R, "EXIT", exitDown, 0x1B873593)
         val names = arrayOf("DEC", "%", "HEX", "TRACE")
         for (i in 0 until 4) ScopeDraw.bakeliteButton(c, fbtn(i), names[i], i == display, 0x7F4A7C15 xor (i * 0x9E37))
 
@@ -843,13 +849,14 @@ class TinotronixScopeView @JvmOverloads constructor(
 
     // ---------------------------------------------------------------- input
 
-    private enum class Target { NONE, INTENSITY, FOCUS, ILLUM, TIMEDIV, POSITION, SOURCE, CHANNEL, GRID, MEM, CLR, D0, D1, D2, D3, POWER }
+    private enum class Target { NONE, INTENSITY, FOCUS, ILLUM, TIMEDIV, POSITION, SOURCE, CHANNEL, GRID, MEM, CLR, D0, D1, D2, D3, POWER, EXIT }
 
     private var target = Target.NONE
     private var lastX = 0f; private var lastY = 0f
     private var downX = 0f; private var downY = 0f
     private var moved = false
     private var clearDown = false
+    private var exitDown = false
     private var lastTapTarget = Target.NONE
     private var lastTapTime = 0L
     private var zoomAcc = 0f; private var posAcc = 0f; private var srcAcc = 0f; private var chAcc = 0f
@@ -862,6 +869,7 @@ class TinotronixScopeView @JvmOverloads constructor(
     private fun hit(x: Float, y: Float): Target {
         if (MEM_R.contains(x, y)) return Target.MEM
         if (CLR_R.contains(x, y)) return Target.CLR
+        if (grow(EXIT_R, 6f).contains(x, y)) return Target.EXIT
         for (i in 0 until 4) if (fbtn(i).contains(x, y)) return Target.values()[Target.D0.ordinal + i]
         if (near(x, y, PW.x, PW.y, 18f)) return Target.POWER
         if (near(x, y, SMALL_KNOBS[0].x, SMALL_KNOBS[0].y, SMALL_R + 10f)) return Target.INTENSITY
@@ -897,6 +905,7 @@ class TinotronixScopeView @JvmOverloads constructor(
                 when (target) {
                     Target.GRID -> selectAt(x, y)
                     Target.CLR -> clearDown = true
+                    Target.EXIT -> exitDown = true
                     else -> {}
                 }
                 invalidate()
@@ -912,6 +921,7 @@ class TinotronixScopeView @JvmOverloads constructor(
             MotionEvent.ACTION_UP -> {
                 if (!moved) tap(target)
                 clearDown = false
+                exitDown = false
                 target = Target.NONE
                 savePrefs()
                 invalidate()
@@ -920,6 +930,7 @@ class TinotronixScopeView @JvmOverloads constructor(
             }
             MotionEvent.ACTION_CANCEL -> {
                 clearDown = false
+                exitDown = false
                 target = Target.NONE
                 invalidate()
                 return true
@@ -1019,6 +1030,7 @@ class TinotronixScopeView @JvmOverloads constructor(
         when (t) {
             Target.MEM -> memory = !memory
             Target.CLR -> sourceKey?.let { monitor?.clearMemory(it) }
+            Target.EXIT -> onExit?.invoke()
             Target.D0, Target.D1, Target.D2, Target.D3 -> display = t.ordinal - Target.D0.ordinal
             Target.POWER -> powerOn = !powerOn
             Target.INTENSITY -> if (double) intensity = 1f
@@ -1097,6 +1109,8 @@ class TinotronixScopeView @JvmOverloads constructor(
         private val STRIP = RectF(423f, 20f, 567f, 56f)
         private val MEM_R = RectF(431f, 27f, 491f, 49f)
         private val CLR_R = RectF(499f, 27f, 559f, 49f)
+        private val EXIT_STRIP = RectF(335f, 20f, 403f, 56f)
+        private val EXIT_R = RectF(343f, 27f, 395f, 49f)
         private val FPLATE = RectF(639f, 20f, 890f, 56f)
         private fun fbtn(i: Int) = RectF(649f + i * 59f, 27f, 649f + i * 59f + 54f, 49f)
 

@@ -49,7 +49,7 @@ No fixture library, no patching, no MIDI, no setup wizard. No ads, no tracking, 
 - **DISPLAY**: values as DEC, % or HEX – or **TRACE**: all channels as one beam curve with afterglow
 - **MEMORY** marks every channel that has been above 0 since **CLEAR**
 - **INTENSITY**, **FOCUS**, **SCALE ILLUM**, **CH/DIV** zoom (512 … 16 channels), **POSITION**, **SOURCE** (the sender's universes), **CHANNEL** with CH / VALUE readout, **POWER**
-- Shows the sender you tap in the Monitor's sender list; runs full screen in landscape
+- Shows the sender you tap in the Monitor's sender list; runs full screen in landscape, EXIT or the back gesture lead out
 - Optional: keep the monitor running in the background so MEMORY keeps collecting
 
 **General:** dark theme for dark stages, English and German (Tinotronix is labelled in English)
