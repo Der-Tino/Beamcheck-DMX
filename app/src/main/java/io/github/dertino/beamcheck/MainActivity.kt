@@ -35,6 +35,7 @@ import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
 import android.widget.SeekBar
+import android.view.ViewGroup
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
@@ -194,6 +195,7 @@ class MainActivity : Activity() {
         monitorUniverseEdit.addTextChangedListener(watcher { monitor.watchedUniverse = parseUniverse(monitorUniverseEdit) })
         listenSwitch.setOnCheckedChangeListener { _, on -> if (on) startListening() else stopListening() }
         findViewById<Button>(R.id.pollButton).setOnClickListener { pollNodes() }
+        setupMonitorControls()
         DmxGridView.Format.values().forEachIndexed { i, f ->
             formatButtons[i].setOnClickListener { setFormat(f) }
         }
@@ -663,6 +665,57 @@ class MainActivity : Activity() {
         multicastLock = null
     }
 
+    // --- Monitor controls: universe stepper/slider, columns ------------------------
+
+    private lateinit var uniSlider: SeekBar
+    private lateinit var columnsButton: Button
+    private var settingUniverse = false
+
+    private fun setupMonitorControls() {
+        uniSlider = findViewById(R.id.uniSlider)
+        columnsButton = findViewById(R.id.columnsButton)
+        fun step(d: Int) {
+            val u = (parseUniverse(monitorUniverseEdit) + d).coerceIn(0, ArtNetSender.MAX_UNIVERSE)
+            monitorUniverseEdit.setText(u.toString())
+        }
+        findViewById<Button>(R.id.uniPrev).setOnClickListener { step(-1) }
+        findViewById<Button>(R.id.uniNext).setOnClickListener { step(1) }
+        uniSlider.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                if (fromUser && !settingUniverse) monitorUniverseEdit.setText(p.toString())
+            }
+            override fun onStartTrackingTouch(sb: SeekBar) {}
+            override fun onStopTrackingTouch(sb: SeekBar) {}
+        })
+        monitorUniverseEdit.addTextChangedListener(watcher {
+            val u = parseUniverse(monitorUniverseEdit)
+            settingUniverse = true
+            if (u > uniSlider.max) uniSlider.max = u
+            uniSlider.progress = u
+            settingUniverse = false
+        })
+        dmxGrid.columnSetting = prefs.getInt(KEY_COLUMNS, 0)
+        updateColumnsButton()
+        columnsButton.setOnClickListener {
+            val next = when (dmxGrid.columnSetting) { 0 -> 8; 8 -> 16; 16 -> 32; else -> 0 }
+            dmxGrid.columnSetting = next
+            prefs.edit().putInt(KEY_COLUMNS, next).apply()
+            updateColumnsButton()
+        }
+    }
+
+    private fun updateColumnsButton() {
+        val c = dmxGrid.columnSetting
+        columnsButton.text = getString(R.string.columns) + " " + (if (c == 0) "Auto" else c.toString())
+    }
+
+    /** Keeps the sender/node lists short so the grid keeps its space. */
+    private fun capHeight(id: Int, items: Int) {
+        val v = findViewById<View>(id)
+        val h = if (items > 4) dp(96) else ViewGroup.LayoutParams.WRAP_CONTENT
+        if (v.layoutParams.height != h) { v.layoutParams = v.layoutParams.apply { height = h } }
+    }
+
     private fun setFormat(f: DmxGridView.Format) {
         dmxGrid.format = f
         formatButtons.forEachIndexed { i, b -> b.alpha = if (i == f.ordinal) 1f else 0.45f }
@@ -723,6 +776,10 @@ class MainActivity : Activity() {
 
         // Active universes as buttons (rebuilt only when the set changes)
         val active = snap.sources.map { it.universe }.distinct().sorted()
+        val wantMax = maxOf(63, (active.maxOrNull() ?: 0) + 8, uni)
+        if (uniSlider.max != wantMax) { settingUniverse = true; uniSlider.max = wantMax; uniSlider.progress = uni; settingUniverse = false }
+        capHeight(R.id.sourcesScroll, snap.sources.size)
+        capHeight(R.id.nodesScroll, snap.nodes.size)
         if (active != shownUniverses) {
             shownUniverses = active
             universeButtons.removeAllViews()
@@ -1185,6 +1242,7 @@ class MainActivity : Activity() {
         private const val TAB_PADS = 3   // removed; old saved tab → Show
         private const val TAB_SHOW = 4
         private const val STALE_MS = 3000L
+        private const val KEY_COLUMNS = "monitor_columns"
         private const val TAB_PATCH = 5
         private const val KEY_PATCH = "show_patch"
         private const val REQ_IMPORT = 41

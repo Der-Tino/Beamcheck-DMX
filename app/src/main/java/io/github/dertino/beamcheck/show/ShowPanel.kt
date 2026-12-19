@@ -191,8 +191,8 @@ class ShowPanel(
 
         // bottom
         val bottom = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        // output on/off is the global SEND switch in the tab bar (same place on every page)
         outBtn = smallBtn("") { setSending(!isSending()); updateOutput() }
-        bottom.addView(outBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         bottom.addView(smallBtn(tr("Blinder/Strobe …", "Blinder/strobe …")) { setupKeys() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
         controls.addView(bottom)
         buildPage()

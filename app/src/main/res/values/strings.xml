@@ -115,4 +115,6 @@
     <string name="tab_patch">Patch</string>
     <string name="import_done">Import</string>
     <string name="monitor_stale">Universe %1$d: no signal since %2$s – showing the last values</string>
+    <string name="universe_short">Universe</string>
+    <string name="columns">Columns</string>
 </resources>

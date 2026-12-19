@@ -87,6 +87,15 @@
             android:autoSizeMinTextSize="11sp"
             android:autoSizeMaxTextSize="16sp" />
 
+        <Switch
+            android:id="@+id/sendSwitch"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="6dp"
+            android:switchPadding="6dp"
+            android:text="@string/send"
+            android:textSize="15sp" />
+
         <Button
             android:id="@+id/settingsButton"
             style="?android:attr/borderlessButtonStyle"
@@ -139,13 +148,6 @@
                 android:layout_height="0dp"
                 android:layout_weight="1" />
 
-            <Switch
-                android:id="@+id/sendSwitch"
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:switchPadding="8dp"
-                android:text="@string/send"
-                android:textSize="20sp" />
         </LinearLayout>
 
         <EditText
@@ -262,10 +264,11 @@
         android:layout_height="0dp"
         android:layout_weight="1"
         android:orientation="vertical"
-        android:paddingHorizontal="12dp"
-        android:paddingTop="8dp"
+        android:paddingHorizontal="8dp"
+        android:paddingTop="4dp"
         android:visibility="gone">
 
+        <!-- row 1: universe (step, type, slide) … listen on the right -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -275,33 +278,52 @@
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="@string/universe"
-                android:textSize="16sp" />
+                android:text="@string/universe_short"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/uniPrev"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:minWidth="0dp"
+                android:text="◀" />
 
             <EditText
                 android:id="@+id/monitorUniverseEdit"
-                android:layout_width="80dp"
+                android:layout_width="64dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:gravity="center"
                 android:importantForAutofill="no"
                 android:inputType="number"
                 android:maxLength="5"
-                android:textSize="18sp" />
+                android:textSize="17sp" />
 
-            <Space
+            <Button
+                android:id="@+id/uniNext"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:minWidth="0dp"
+                android:text="▶" />
+
+            <SeekBar
+                android:id="@+id/uniSlider"
                 android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
+                android:layout_height="36dp"
+                android:layout_weight="1"
+                android:max="63" />
 
             <Switch
                 android:id="@+id/listenSwitch"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:switchPadding="8dp"
+                android:switchPadding="6dp"
                 android:text="@string/listen"
-                android:textSize="18sp" />
+                android:textSize="15sp" />
         </LinearLayout>
 
+        <!-- row 2: display format, columns, status, find nodes -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -312,116 +334,154 @@
                 android:id="@+id/formatDec"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:minWidth="48dp"
+                android:layout_height="36dp"
+                android:minWidth="44dp"
                 android:text="DEC" />
 
             <Button
                 android:id="@+id/formatHex"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:minWidth="48dp"
+                android:layout_height="36dp"
+                android:minWidth="44dp"
                 android:text="HEX" />
 
             <Button
                 android:id="@+id/formatPercent"
                 style="?android:attr/borderlessButtonStyle"
                 android:layout_width="wrap_content"
-                android:layout_height="40dp"
-                android:minWidth="48dp"
+                android:layout_height="36dp"
+                android:minWidth="40dp"
                 android:text="%" />
 
-            <Space
+            <Button
+                android:id="@+id/columnsButton"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="36dp"
+                android:minWidth="44dp" />
+
+            <TextView
+                android:id="@+id/monitorStatus"
                 android:layout_width="0dp"
-                android:layout_height="0dp"
-                android:layout_weight="1" />
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginHorizontal="6dp"
+                android:alpha="0.75"
+                android:maxLines="2"
+                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/pollButton"
+                style="?android:attr/borderlessButtonStyle"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="@string/find_nodes" />
+                android:layout_height="36dp"
+                android:text="@string/find_nodes"
+                android:textSize="13sp" />
         </LinearLayout>
 
-        <TextView
-            android:id="@+id/monitorStatus"
+        <!-- row 3: senders (with active universes) | nodes, side by side -->
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:alpha="0.8"
-            android:textSize="13sp" />
-
-        <ScrollView
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_marginTop="4dp"
-            android:layout_weight="1">
+            android:orientation="horizontal">
 
             <LinearLayout
-                android:layout_width="match_parent"
+                android:layout_width="0dp"
                 android:layout_height="wrap_content"
+                android:layout_weight="1.4"
                 android:orientation="vertical">
 
-                <TextView
+                <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/active_universes"
-                    android:textStyle="bold" />
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
 
-                <HorizontalScrollView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content">
-
-                    <LinearLayout
-                        android:id="@+id/universeButtons"
+                    <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:orientation="horizontal" />
-                </HorizontalScrollView>
+                        android:text="@string/senders"
+                        android:textSize="13sp"
+                        android:textStyle="bold" />
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/senders"
-                    android:textStyle="bold" />
+                    <HorizontalScrollView
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:layout_marginStart="8dp"
+                        android:scrollbars="none">
+
+                        <LinearLayout
+                            android:id="@+id/universeButtons"
+                            android:layout_width="wrap_content"
+                            android:layout_height="wrap_content"
+                            android:orientation="horizontal" />
+                    </HorizontalScrollView>
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/sourcesHint"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:alpha="0.6"
+                    android:alpha="0.55"
                     android:text="@string/senders_hint"
-                    android:textSize="12sp" />
+                    android:textSize="11sp" />
 
-                <LinearLayout
-                    android:id="@+id/sourcesList"
+                <ScrollView
+                    android:id="@+id/sourcesScroll"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="vertical" />
+                    android:layout_height="wrap_content">
+
+                    <LinearLayout
+                        android:id="@+id/sourcesList"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+                </ScrollView>
+            </LinearLayout>
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:layout_marginStart="10dp"
+                android:orientation="vertical">
 
                 <TextView
-                    android:layout_width="match_parent"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
                     android:text="@string/nodes"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
 
-                <TextView
-                    android:id="@+id/nodesText"
+                <ScrollView
+                    android:id="@+id/nodesScroll"
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:fontFamily="monospace"
-                    android:textSize="13sp" />
+                    android:layout_height="wrap_content">
 
-                <io.github.dertino.beamcheck.DmxGridView
-                    android:id="@+id/dmxGrid"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:layout_marginBottom="16dp" />
+                    <TextView
+                        android:id="@+id/nodesText"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:fontFamily="monospace"
+                        android:textSize="11sp" />
+                </ScrollView>
             </LinearLayout>
+        </LinearLayout>
+
+        <!-- the grid takes the rest and fits all 512 channels when it can -->
+        <ScrollView
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_marginTop="4dp"
+            android:layout_weight="1"
+            android:fillViewport="true">
+
+            <io.github.dertino.beamcheck.DmxGridView
+                android:id="@+id/dmxGrid"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content" />
         </ScrollView>
     </LinearLayout>
 

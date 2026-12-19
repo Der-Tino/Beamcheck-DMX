@@ -1,0 +1,3 @@
+Monitor redesign: all 512 channels on one screen (8, 16 or 32 columns, auto by width), universe stepper and slider, format/columns/status in one row, senders and nodes side by side.
+SEND is now one switch in the tab bar, in the same place on every page.
+Full Art-Net rate over Wi-Fi: Wi-Fi power save is off while sending or listening.
