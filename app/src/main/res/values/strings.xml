@@ -46,7 +46,7 @@
     <string name="lamp_name">Name</string>
     <string name="lamp_address">DMX start address (1–512)</string>
     <string name="lamp_layout">Channel layout (one letter per channel)</string>
-    <string name="lamp_layout_help">D dimmer · R G B W colour · A amber · U UV · S strobe (stays 0) · F full · 0 off. Example 8-channel wash: DRGBWS00</string>
+    <string name="lamp_layout_help">D dimmer · R G B W colour · A amber · U UV · S strobe (driven by the STROBE button) · F full · 0 off. Example 8-channel wash: DRGBWS00</string>
     <string name="lamp_add">Add lamp</string>
     <string name="lamp_edit">Edit lamp</string>
     <string name="delete">Delete</string>
@@ -71,4 +71,28 @@
     <string name="preset_deleted">Preset deleted</string>
     <string name="set_background">Keep the monitor running in the background</string>
     <string name="set_background_hint">Keeps listening on the Fader tab and while the app is in the background, so MEMORY in Tinotronix keeps collecting. Off: the monitor costs nothing while you don\'t look at it.</string>
+    <string name="tab_pads">Pads</string>
+    <string name="pads_all_off">All off</string>
+    <string name="pads_edit">✎ Program</string>
+    <string name="pads_edit_done">✓ Done</string>
+    <string name="pads_hint">Hold STROBE / BLINDER. Master scales all lamps.</string>
+    <string name="pads_hint_edit">Tap a pad to program it</string>
+    <string name="pads_hint_nosend">Switch on Send to output the pads</string>
+    <string name="master">Master</string>
+    <string name="strobe">STROBE</string>
+    <string name="blinder">BLINDER</string>
+    <string name="strobe_rate">Rate</string>
+    <string name="hz">%d Hz</string>
+    <string name="pad_title">Pad %d</string>
+    <string name="pad_name">Name</string>
+    <string name="pad_mode">Mode</string>
+    <string name="pad_mode_toggle">Toggle</string>
+    <string name="pad_mode_flash">Flash (while held)</string>
+    <string name="pad_mode_exclusive">Scene (switches other scenes off)</string>
+    <string name="pad_color">Colour</string>
+    <string name="pad_lamps">Lamps</string>
+    <string name="pad_no_lamps">Add lamps in the Fader tab first.</string>
+    <string name="pad_clear">Clear</string>
+    <string name="save">Save</string>
+    <string name="pad_preview">The pad lights while you edit it.</string>
 </resources>

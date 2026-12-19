@@ -1,1 +1,3 @@
-Tinotronix runs full screen: system bars hide while the scope tab is open (swipe from the edge to show them), the picture uses the camera cutout area, and the housing stretches to fill wide screens.
+New Pads tab: a programmable 4×4 grid of light presets on a choice of lamps. Each pad is Toggle, Flash (while held) or Scene (switches other scenes off).
+Master dimmer for all lamps, STROBE (lamps with a strobe channel use it, the others are blinked by the app) and BLINDER (all lamps full white while held).
+Tinotronix runs full screen: system bars hide while the scope is open, the picture uses the camera cutout area, and the housing stretches to fill wide screens.

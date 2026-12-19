@@ -45,7 +45,7 @@
     <string name="lamp_name">Name</string>
     <string name="lamp_address">DMX-Startadresse (1–512)</string>
     <string name="lamp_layout">Kanalbelegung (ein Buchstabe pro Kanal)</string>
-    <string name="lamp_layout_help">D Dimmer · R G B W Farbe · A Amber · U UV · S Strobe (bleibt 0) · F voll · 0 aus. Beispiel 8-Kanal-Wash: DRGBWS00</string>
+    <string name="lamp_layout_help">D Dimmer · R G B W Farbe · A Amber · U UV · S Strobe (vom STROBE-Knopf gesteuert) · F voll · 0 aus. Beispiel 8-Kanal-Wash: DRGBWS00</string>
     <string name="lamp_add">Lampe hinzufügen</string>
     <string name="lamp_edit">Lampe bearbeiten</string>
     <string name="delete">Löschen</string>
@@ -70,4 +70,28 @@
     <string name="preset_deleted">Preset gelöscht</string>
     <string name="set_background">Monitor im Hintergrund laufen lassen</string>
     <string name="set_background_hint">Lauscht auch im Fader-Tab und wenn die App im Hintergrund ist, damit MEMORY in Tinotronix weitersammelt. Aus: Der Monitor kostet nichts, solange du nicht hinschaust.</string>
+    <string name="tab_pads">Pads</string>
+    <string name="pads_all_off">Alle aus</string>
+    <string name="pads_edit">✎ Programmieren</string>
+    <string name="pads_edit_done">✓ Fertig</string>
+    <string name="pads_hint">STROBE / BLINDER halten. Master skaliert alle Lampen.</string>
+    <string name="pads_hint_edit">Pad antippen zum Programmieren</string>
+    <string name="pads_hint_nosend">Senden einschalten, damit die Pads ausgegeben werden</string>
+    <string name="master">Master</string>
+    <string name="strobe">STROBE</string>
+    <string name="blinder">BLINDER</string>
+    <string name="strobe_rate">Tempo</string>
+    <string name="hz">%d Hz</string>
+    <string name="pad_title">Pad %d</string>
+    <string name="pad_name">Name</string>
+    <string name="pad_mode">Modus</string>
+    <string name="pad_mode_toggle">Toggle</string>
+    <string name="pad_mode_flash">Flash (solange gehalten)</string>
+    <string name="pad_mode_exclusive">Szene (schaltet andere Szenen aus)</string>
+    <string name="pad_color">Farbe</string>
+    <string name="pad_lamps">Lampen</string>
+    <string name="pad_no_lamps">Lege zuerst Lampen im Fader-Tab an.</string>
+    <string name="pad_clear">Leeren</string>
+    <string name="save">Speichern</string>
+    <string name="pad_preview">Das Pad leuchtet, während du es bearbeitest.</string>
 </resources>

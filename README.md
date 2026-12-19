@@ -32,17 +32,24 @@ No fixture library, no patching, no MIDI, no setup wizard. No ads, no tracking, 
 - Hides this phone's own packets by default (switchable)
 
 **Fader tab – lamps and presets**
-- **Lamps** – group a fixture's channels with a layout string (`D` dimmer, `R G B W`, `A` amber, `U` UV, `S` strobe kept at 0, `F` full, `0` off – e.g. `DRGBWS00`) and set its colour with one tap
+- **Lamps** – group a fixture's channels with a layout string (`D` dimmer, `R G B W`, `A` amber, `U` UV, `S` strobe (driven by the STROBE button), `F` full, `0` off – e.g. `DRGBWS00`) and set its colour with one tap
 - **Quick colours** (red, amber, blue, warm white …) plus R/G/B/W/A/UV sliders, applied live
 - **All colour** – one colour for every ticked lamp at once
 - **Presets** – save the current channels and lamps under a name and recall them with one tap
+
+### Pads
+- **4×4 pad grid** – 16 programmable light presets, each with its own colour, dimmer and choice of lamps
+- **Toggle**, **Flash** (only while held) or **Scene** (switches the other scenes off; toggle pads stay on top), multi-touch
+- **Master** dimmer for all lamps
+- **STROBE** (hold, 1–20 Hz) – lamps with an `S` channel use their own strobe, the others are blinked by the app
+- **BLINDER** (hold) – every lamp full white, ignoring the master
 
 **Tinotronix tab – phosphor scope**
 - A DMX scope after the Tektronix 475, ported from the MIDI ArtNet Bridge plugin: aluminium frame, CRT with graticule, knurled knobs
 - **DISPLAY**: values as DEC, % or HEX – or **TRACE**: all channels as one beam curve with afterglow
 - **MEMORY** marks every channel that has been above 0 since **CLEAR**
 - **INTENSITY**, **FOCUS**, **SCALE ILLUM**, **CH/DIV** zoom (512 … 16 channels), **POSITION**, **SOURCE** (the sender's universes), **CHANNEL** with CH / VALUE readout, **POWER**
-- Shows the sender you tap in the Monitor's sender list; opens in landscape
+- Shows the sender you tap in the Monitor's sender list; runs full screen in landscape
 - Optional: keep the monitor running in the background so MEMORY keeps collecting
 
 **General:** dark theme for dark stages, English and German (Tinotronix is labelled in English)

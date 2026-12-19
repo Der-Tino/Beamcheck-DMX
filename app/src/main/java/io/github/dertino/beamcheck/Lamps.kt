@@ -21,7 +21,7 @@ import org.json.JSONObject
  * A lamp = a group of DMX channels that belong to one fixture, driven by one colour.
  *
  * The layout string has one letter per DMX channel, starting at [address]:
- *   D dimmer · R G B W colour · A amber · U UV · S strobe (kept at 0) · F full (255) · 0 off
+ *   D dimmer · R G B W colour · A amber · U UV · S strobe (0, set by the strobe button) · F full (255) · 0 off
  * Example: a common 8-channel RGBW wash = "DRGBWS00".
  */
 data class Lamp(
@@ -36,7 +36,7 @@ data class Lamp(
     val channelCount get() = layout.length
 
     /** Writes this lamp into a 512-byte frame; on overlaps the highest value wins. */
-    fun writeInto(frame: ByteArray) {
+    fun writeInto(frame: ByteArray, strobe: Int = 0) {
         val hasDimmer = layout.contains('D')
         val hasWhite = layout.contains('W')
         // a lamp without a white channel shows white through R, G and B
@@ -56,6 +56,7 @@ data class Lamp(
                 'W' -> dim(w)
                 'A' -> dim(amber)
                 'U' -> dim(uv)
+                'S' -> strobe
                 'F' -> 255
                 else -> 0
             }

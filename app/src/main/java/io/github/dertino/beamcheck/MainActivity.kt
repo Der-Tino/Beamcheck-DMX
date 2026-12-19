@@ -15,6 +15,7 @@ import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
@@ -23,9 +24,12 @@ import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.LinearLayout
+import android.widget.RadioButton
+import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.ToggleButton
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
@@ -68,6 +72,7 @@ class MainActivity : Activity() {
     private lateinit var tabFader: Button
     private lateinit var tabMonitor: Button
     private lateinit var tabScope: Button
+    private lateinit var tabPads: Button
 
     // Tinotronix page
     private lateinit var scopePage: View
@@ -126,6 +131,7 @@ class MainActivity : Activity() {
         tabFader = findViewById(R.id.tabFader)
         tabMonitor = findViewById(R.id.tabMonitor)
         tabScope = findViewById(R.id.tabScope)
+        tabPads = findViewById(R.id.tabPads)
         scopePage = findViewById(R.id.scopePage)
         scopeView = findViewById(R.id.scopeView)
         lampsContainer = findViewById(R.id.lampsContainer)
@@ -151,12 +157,17 @@ class MainActivity : Activity() {
         tabFader.setOnClickListener { showTab(TAB_FADER) }
         tabMonitor.setOnClickListener { showTab(TAB_MONITOR) }
         tabScope.setOnClickListener { showTab(TAB_SCOPE) }
+        tabPads.setOnClickListener { showTab(TAB_PADS) }
         findViewById<Button>(R.id.settingsButton).setOnClickListener { showSettings() }
 
         // --- fader page ---
         universeEdit.addTextChangedListener(watcher { sender.universe = parseUniverse(universeEdit) })
         targetEdit.addTextChangedListener(watcher { updateTarget() })
-        sendSwitch.setOnCheckedChangeListener { _, on -> if (on) startSending() else stopSending() }
+        sendSwitch.setOnCheckedChangeListener { _, on ->
+            if (::padsSendSwitch.isInitialized && padsSendSwitch.isChecked != on) padsSendSwitch.isChecked = on
+            if (on) startSending() else stopSending()
+            updatePadsHint()
+        }
         findViewById<Button>(R.id.addButton).setOnClickListener {
             addRow(nextChannel(), 0)
             pushDmx()
@@ -165,12 +176,16 @@ class MainActivity : Activity() {
             rows.forEach { it.seek.progress = 0 }
             lamps.forEach { it.dimmer = 0 }
             lampDims.forEach { it.progress = 0 }
+            padActive.fill(false)
+            padGrid.invalidate()
             refreshLampSwatches()
             pushDmx()
         }
         findViewById<Button>(R.id.addLampButton).setOnClickListener { addLamp() }
         findViewById<Button>(R.id.allColorButton).setOnClickListener { colorForAll() }
         findViewById<Button>(R.id.presetsButton).setOnClickListener { showPresets() }
+
+        setupPads()
 
         // --- monitor page ---
         monitorUniverseEdit.addTextChangedListener(watcher { monitor.watchedUniverse = parseUniverse(monitorUniverseEdit) })
@@ -186,7 +201,7 @@ class MainActivity : Activity() {
     override fun onStart() {
         super.onStart()
         // coming back to the monitor or the scope: listen again
-        if (currentTab != TAB_FADER && !listenSwitch.isChecked) listenSwitch.isChecked = true
+        if ((currentTab == TAB_MONITOR || currentTab == TAB_SCOPE) && !listenSwitch.isChecked) listenSwitch.isChecked = true
     }
 
     override fun onResume() {
@@ -296,6 +311,13 @@ class MainActivity : Activity() {
 
     override fun onStop() {
         super.onStop()
+        // nothing stays "held" when the app leaves the screen
+        if (strobeHeld || blinderHeld || pads.indices.any { padActive[it] && pads[it].mode == Pad.MODE_FLASH }) {
+            strobeHeld = false; blinderHeld = false; ui.removeCallbacks(strobeTick); strobePhase = true
+            for (k in pads.indices) if (pads[k].mode == Pad.MODE_FLASH) padActive[k] = false
+            padGrid.invalidate()
+            pushDmx()
+        }
         // In the background the monitor only keeps running if the user asked for it
         // (then Tinotronix MEMORY keeps collecting).
         if (!runInBackground) listenSwitch.isChecked = false
@@ -315,6 +337,8 @@ class MainActivity : Activity() {
         faderPage.visibility = if (tab == TAB_FADER) View.VISIBLE else View.GONE
         monitorPage.visibility = if (tab == TAB_MONITOR) View.VISIBLE else View.GONE
         scopePage.visibility = if (tab == TAB_SCOPE) View.VISIBLE else View.GONE
+        padsPage.visibility = if (tab == TAB_PADS) View.VISIBLE else View.GONE
+        tabPads.alpha = if (tab == TAB_PADS) 1f else 0.5f
         tabFader.alpha = if (tab == TAB_FADER) 1f else 0.5f
         tabMonitor.alpha = if (tab == TAB_MONITOR) 1f else 0.5f
         tabScope.alpha = if (tab == TAB_SCOPE) 1f else 0.5f
@@ -325,7 +349,7 @@ class MainActivity : Activity() {
         else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
 
         // monitor and scope listen automatically; leaving them stops listening unless it should run in the background
-        if (tab != TAB_FADER) {
+        if (tab == TAB_MONITOR || tab == TAB_SCOPE) {
             if (!listenSwitch.isChecked) listenSwitch.isChecked = true
         } else if (!runInBackground && listenSwitch.isChecked) {
             listenSwitch.isChecked = false
@@ -338,7 +362,7 @@ class MainActivity : Activity() {
     }
 
     private fun updateKeepScreenOn() {
-        val on = sendSwitch.isChecked || (listenSwitch.isChecked && currentTab != TAB_FADER)
+        val on = sendSwitch.isChecked || (listenSwitch.isChecked && (currentTab == TAB_MONITOR || currentTab == TAB_SCOPE))
         if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
     }
@@ -421,8 +445,273 @@ class MainActivity : Activity() {
             val value = row.seek.progress
             if (value > (frame[ch - 1].toInt() and 0xFF)) frame[ch - 1] = value.toByte()
         }
-        for (lamp in lamps) lamp.writeInto(frame)
+        // lamps: own colour, active pads and blinder mix highest-takes-precedence; master scales them,
+        // the blinder ignores it. Strobe: lamps with an S channel strobe themselves, the others are blinked here.
+        val strobeVal = if (strobeHeld) 10 + (strobeRate - 1) * 245 / 19 else 0
+        val dark = strobeHeld && !strobePhase
+        for (lamp in lamps) {
+            val ownStrobe = lamp.layout.contains('S')
+            if (dark && !ownStrobe) continue
+            lamp.copy(dimmer = lamp.dimmer * master / 255).writeInto(frame, strobeVal)
+            for ((i, pad) in pads.withIndex()) {
+                val on = padActive[i] || i == previewPad
+                if (!on || !pad.used || lamp.address !in pad.lamps) continue
+                val src = if (i == previewPad) previewCopy ?: pad else pad
+                lamp.copy(dimmer = src.dimmer * master / 255).also { it.setColor(src.color) }.writeInto(frame, strobeVal)
+            }
+            if (blinderHeld) lamp.copy(r = 255, g = 255, b = 255, w = 255, amber = 0, uv = 0, dimmer = 255).writeInto(frame, strobeVal)
+        }
         sender.setDmx(frame)
+    }
+
+    // --- Pads, master, strobe, blinder --------------------------------------
+
+    private lateinit var padsPage: View
+    private lateinit var padGrid: PadGridView
+    private lateinit var padsSendSwitch: Switch
+    private lateinit var padsEdit: ToggleButton
+    private lateinit var padsHint: TextView
+    private val pads = mutableListOf<Pad>()
+    private val padActive = BooleanArray(Pad.COUNT)
+    private var previewPad = -1
+    private var previewCopy: Pad? = null
+    private var master = 255
+    private var strobeRate = 8
+    private var strobeHeld = false
+    private var strobePhase = true
+    private var blinderHeld = false
+
+    private val strobeTick = object : Runnable {
+        override fun run() {
+            if (!strobeHeld) return
+            strobePhase = !strobePhase
+            pushDmx()
+            ui.postDelayed(this, (500L / strobeRate).coerceAtLeast(20L))
+        }
+    }
+
+    private fun setupPads() {
+        padsPage = findViewById(R.id.padsPage)
+        padGrid = findViewById(R.id.padGrid)
+        padsSendSwitch = findViewById(R.id.padsSendSwitch)
+        padsEdit = findViewById(R.id.padsEdit)
+        padsHint = findViewById(R.id.padsHint)
+
+        pads.clear()
+        pads.addAll(Pad.listFromJson(prefs.getString(KEY_PADS, null)))
+        padGrid.pads = pads
+        padGrid.active = padActive
+        padGrid.onPress = { i -> onPadPress(i) }
+        padGrid.onRelease = { i -> onPadRelease(i) }
+
+        padsSendSwitch.setOnCheckedChangeListener { _, on -> if (sendSwitch.isChecked != on) sendSwitch.isChecked = on }
+        padsEdit.setOnCheckedChangeListener { _, _ -> updatePadsHint() }
+        findViewById<Button>(R.id.padsAllOff).setOnClickListener {
+            padActive.fill(false); padGrid.invalidate(); pushDmx()
+        }
+
+        master = prefs.getInt(KEY_MASTER, 255).coerceIn(0, 255)
+        val masterValue = findViewById<TextView>(R.id.masterValue)
+        findViewById<SeekBar>(R.id.masterBar).apply {
+            progress = master
+            masterValue.text = "${master * 100 / 255} %"
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                    master = p; masterValue.text = "${p * 100 / 255} %"; pushDmx()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) { prefs.edit().putInt(KEY_MASTER, master).apply() }
+            })
+        }
+
+        strobeRate = prefs.getInt(KEY_STROBE_RATE, 8).coerceIn(1, 20)
+        val rateValue = findViewById<TextView>(R.id.strobeRateValue)
+        findViewById<SeekBar>(R.id.strobeRateBar).apply {
+            progress = strobeRate - 1
+            rateValue.text = getString(R.string.hz, strobeRate)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                    strobeRate = p + 1; rateValue.text = getString(R.string.hz, strobeRate)
+                    if (strobeHeld) pushDmx()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) { prefs.edit().putInt(KEY_STROBE_RATE, strobeRate).apply() }
+            })
+        }
+
+        holdButton(findViewById(R.id.strobeButton), 0xFFE0E0E0.toInt()) { down ->
+            strobeHeld = down
+            ui.removeCallbacks(strobeTick)
+            strobePhase = true
+            if (down) ui.postDelayed(strobeTick, (500L / strobeRate).coerceAtLeast(20L))
+            pushDmx()
+        }
+        holdButton(findViewById(R.id.blinderButton), 0xFFFFF4D6.toInt()) { down ->
+            blinderHeld = down
+            pushDmx()
+        }
+        updatePadsHint()
+    }
+
+    /** A button that is "on" only while a finger rests on it. */
+    @Suppress("ClickableViewAccessibility")
+    private fun holdButton(b: Button, litColor: Int, onChange: (Boolean) -> Unit) {
+        val idle = GradientDrawable().apply { setColor(0xFF262626.toInt()); cornerRadius = dp(10).toFloat(); setStroke(dp(1), 0xFF555555.toInt()) }
+        val lit = GradientDrawable().apply { setColor(litColor); cornerRadius = dp(10).toFloat() }
+        b.background = idle
+        b.setTextColor(0xFFFFFFFF.toInt())
+        b.setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    b.background = lit; b.setTextColor(0xFF000000.toInt())
+                    v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY)
+                    onChange(true)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    b.background = idle; b.setTextColor(0xFFFFFFFF.toInt())
+                    onChange(false)
+                }
+            }
+            true
+        }
+    }
+
+    private fun updatePadsHint() {
+        if (!::padsHint.isInitialized) return
+        padsHint.setText(when {
+            padsEdit.isChecked -> R.string.pads_hint_edit
+            !sendSwitch.isChecked -> R.string.pads_hint_nosend
+            else -> R.string.pads_hint
+        })
+    }
+
+    private fun onPadPress(i: Int) {
+        val pad = pads[i]
+        if (padsEdit.isChecked || !pad.used) { editPad(i); return }
+        when (pad.mode) {
+            Pad.MODE_FLASH -> padActive[i] = true
+            Pad.MODE_EXCLUSIVE -> {
+                val on = !padActive[i]
+                for ((k, p) in pads.withIndex()) if (p.mode == Pad.MODE_EXCLUSIVE) padActive[k] = false
+                padActive[i] = on
+            }
+            else -> padActive[i] = !padActive[i]
+        }
+        padGrid.invalidate()
+        pushDmx()
+    }
+
+    private fun onPadRelease(i: Int) {
+        if (pads[i].mode == Pad.MODE_FLASH && padActive[i]) {
+            padActive[i] = false
+            padGrid.invalidate()
+            pushDmx()
+        }
+    }
+
+    private fun savePads() {
+        prefs.edit().putString(KEY_PADS, Pad.listToJson(pads).toString()).apply()
+    }
+
+    /** Programs pad [i]; it lights up live while the dialog is open. */
+    private fun editPad(i: Int) {
+        if (previewPad >= 0) return
+        val work = pads[i].deepCopy()
+        if (!work.used && work.lamps.isEmpty()) work.lamps.addAll(lamps.filter { it.selected }.map { it.address })
+        previewPad = i
+        previewCopy = work
+        pushDmx()
+
+        val pad = dp(16)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, 0) }
+        fun label(res: Int) = TextView(this).apply { setText(res); setPadding(0, dp(10), 0, dp(2)); alpha = 0.8f }
+
+        box.addView(label(R.string.pad_name))
+        val nameEdit = EditText(this).apply {
+            setText(work.name); hint = getString(R.string.pad_title, i + 1); inputType = InputType.TYPE_CLASS_TEXT
+        }
+        box.addView(nameEdit)
+
+        box.addView(label(R.string.pad_mode))
+        val modeIds = intArrayOf(View.generateViewId(), View.generateViewId(), View.generateViewId())
+        val modes = RadioGroup(this)
+        for ((m, res) in listOf(R.string.pad_mode_toggle, R.string.pad_mode_flash, R.string.pad_mode_exclusive).withIndex()) {
+            modes.addView(RadioButton(this).apply { id = modeIds[m]; setText(res) })
+        }
+        modes.check(modeIds[work.mode])
+        box.addView(modes)
+
+        box.addView(label(R.string.pad_color))
+        val colorRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val swatch = View(this)
+        fun paintSwatch() {
+            swatch.background = GradientDrawable().apply {
+                setColor(work.swatch()); cornerRadius = dp(6).toFloat(); setStroke(dp(1), 0xFF666666.toInt())
+            }
+        }
+        paintSwatch()
+        swatch.setOnClickListener {
+            val before = work.color.copyOf()
+            LampDialogs.pickColor(this, getString(R.string.pad_color), work.color, onCancel = {
+                work.color = before; paintSwatch(); pushDmx()
+            }) { c -> work.color = c.copyOf(); paintSwatch(); pushDmx() }
+        }
+        colorRow.addView(swatch, LinearLayout.LayoutParams(dp(72), dp(40)).apply { marginEnd = dp(12) })
+        val dimVal = TextView(this).apply { minWidth = dp(40); gravity = Gravity.END; text = work.dimmer.toString() }
+        colorRow.addView(SeekBar(this).apply {
+            max = 255; progress = work.dimmer
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) {
+                    work.dimmer = p; dimVal.text = p.toString(); paintSwatch(); pushDmx()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) {}
+            })
+        }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        colorRow.addView(dimVal)
+        box.addView(colorRow)
+
+        box.addView(label(R.string.pad_lamps))
+        if (lamps.isEmpty()) {
+            box.addView(TextView(this).apply { setText(R.string.pad_no_lamps); alpha = 0.7f })
+        } else for (lamp in lamps) {
+            box.addView(CheckBox(this).apply {
+                text = "${lamp.name}  ·  DMX ${lamp.address}"
+                isChecked = lamp.address in work.lamps
+                setOnCheckedChangeListener { _, c ->
+                    if (c) work.lamps.add(lamp.address) else work.lamps.remove(lamp.address)
+                    pushDmx()
+                }
+            })
+        }
+        box.addView(TextView(this).apply { setText(R.string.pad_preview); alpha = 0.5f; textSize = 12f; setPadding(0, dp(10), 0, 0) })
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle(getString(R.string.pad_title, i + 1))
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton(R.string.save) { _, _ ->
+                work.name = nameEdit.text.toString().trim()
+                work.mode = modeIds.indexOf(modes.checkedRadioButtonId).coerceAtLeast(0)
+                work.used = true
+                pads[i] = work
+                padActive[i] = false
+                savePads()
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .apply {
+                if (pads[i].used) setNeutralButton(R.string.pad_clear) { _, _ ->
+                    pads[i] = Pad(); padActive[i] = false; savePads()
+                }
+            }
+            .create()
+        dialog.setOnDismissListener {
+            previewPad = -1
+            previewCopy = null
+            padGrid.pads = pads
+            padGrid.invalidate()
+            pushDmx()
+        }
+        dialog.show()
     }
 
     // --- Monitor -------------------------------------------------------------
@@ -912,7 +1201,7 @@ class MainActivity : Activity() {
         // older versions stored only "monitor tab yes/no"
         val tab = if (prefs.contains(KEY_TAB)) prefs.getInt(KEY_TAB, TAB_FADER)
         else if (prefs.getBoolean(KEY_MONITOR_TAB, false)) TAB_MONITOR else TAB_FADER
-        showTab(tab.coerceIn(TAB_FADER, TAB_SCOPE))
+        showTab(tab.coerceIn(TAB_FADER, TAB_PADS))
     }
 
     private fun watcher(onChange: () -> Unit) = object : TextWatcher {
@@ -941,5 +1230,9 @@ class MainActivity : Activity() {
         private const val TAB_FADER = 0
         private const val TAB_MONITOR = 1
         private const val TAB_SCOPE = 2
+        private const val TAB_PADS = 3
+        private const val KEY_PADS = "pads"
+        private const val KEY_MASTER = "master"
+        private const val KEY_STROBE_RATE = "strobe_rate"
     }
 }
