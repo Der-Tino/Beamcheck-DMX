@@ -49,5 +49,5 @@ dependencies {
 }
 
 tasks.withType<Test> {
-    testLogging { showStandardStreams = true; events("passed", "failed") }
+    testLogging { showStandardStreams = true; events("passed", "failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
