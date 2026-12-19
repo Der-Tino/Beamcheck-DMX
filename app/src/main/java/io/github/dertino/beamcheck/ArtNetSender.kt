@@ -40,6 +40,13 @@ class ArtNetSender {
     @Volatile var continuous: Boolean = true
         set(value) { field = value; wake(dirty = false) }
 
+    /**
+     * Extra universes (the show engine), asked for a fresh set of frames on every tick of the
+     * sender thread. Merged with the fader frame, highest value wins.
+     */
+    @Volatile var provider: (() -> Map<Int, ByteArray>)? = null
+        set(value) { field = value; wake(dirty = true) }
+
     /** Called from the sender thread. fatal = sending has stopped. */
     var onError: ((message: String, fatal: Boolean) -> Unit)? = null
 
@@ -104,7 +111,9 @@ class ArtNetSender {
         val packet = ByteArray(HEADER_SIZE + DMX_CHANNELS)
         var socket: DatagramSocket? = null
         var boundTo: Network? = null
-        var sequence = 1
+        val sequence = HashMap<Int, Int>()
+        val lastFrame = HashMap<Int, ByteArray>()
+        val lastSentU = HashMap<Int, Long>()
         var lastSentAt = 0L
         var lastWarningAt = 0L
 
@@ -115,8 +124,9 @@ class ArtNetSender {
                     while (running) {
                         val now = SystemClock.elapsedRealtime()
                         val minGap = 1000L / maxRateHz
+                        // the show engine animates: a fresh frame on every tick
+                        val idle = if (continuous || provider != null) minGap else keepAliveMs.toLong()
                         val changeDue = dirty && now - lastSentAt >= minGap
-                        val idle = if (continuous) minGap else keepAliveMs.toLong()
                         val keepAliveDue = now - lastSentAt >= idle
                         if (changeDue || keepAliveDue) break
                         val waitMs = if (dirty) lastSentAt + minGap - now else lastSentAt + idle - now
@@ -136,23 +146,42 @@ class ArtNetSender {
                     boundTo = net
                 }
 
+                // frames: the fader universe plus whatever the show engine renders
+                val frames = HashMap<Int, ByteArray>()
+                provider?.let { p ->
+                    try { p().forEach { (u, f) -> frames[u] = f.copyOf() } } catch (_: Exception) {}
+                }
+                val base = synchronized(lock) { dmx.copyOf() }
+                val bu = universe
+                val merged = frames[bu]
+                if (merged == null) frames[bu] = base
+                else for (i in 0 until DMX_CHANNELS) if ((base[i].toInt() and 0xFF) > (merged[i].toInt() and 0xFF)) merged[i] = base[i]
+
                 val dest = target
                 lastSentAt = SystemClock.elapsedRealtime()
                 if (dest != null) {
-                    fillPacket(packet, universe, sequence)
-                    sequence = if (sequence >= 255) 1 else sequence + 1
-                    try {
-                        socket!!.send(DatagramPacket(packet, packet.size, dest, ARTNET_PORT))
-                        packetsSent++
-                        synchronized(rateLock) {
-                            sentTimes.addLast(lastSentAt)
-                            while (sentTimes.size > 64) sentTimes.removeFirst()
-                        }
-                    } catch (e: IOException) {
-                        // Short Wi-Fi hiccups must not stop the sender; warn at most every 5 s.
-                        if (lastSentAt - lastWarningAt > 5_000) {
-                            lastWarningAt = lastSentAt
-                            onError?.invoke("Send failed: ${e.message}", false)
+                    for ((u, frame) in frames) {
+                        val changed = lastFrame[u]?.contentEquals(frame) != true
+                        val due = lastSentAt - (lastSentU[u] ?: 0L) >= keepAliveMs
+                        if (!continuous && !changed && !due) continue
+                        val seq = sequence[u] ?: 1
+                        fillPacket(packet, u, seq, frame)
+                        sequence[u] = if (seq >= 255) 1 else seq + 1
+                        try {
+                            socket!!.send(DatagramPacket(packet, packet.size, dest, ARTNET_PORT))
+                            packetsSent++
+                            lastFrame[u] = frame
+                            lastSentU[u] = lastSentAt
+                            synchronized(rateLock) {
+                                sentTimes.addLast(lastSentAt)
+                                while (sentTimes.size > 512) sentTimes.removeFirst()
+                            }
+                        } catch (e: IOException) {
+                            // Short Wi-Fi hiccups must not stop the sender; warn at most every 5 s.
+                            if (lastSentAt - lastWarningAt > 5_000) {
+                                lastWarningAt = lastSentAt
+                                onError?.invoke("Send failed: ${e.message}", false)
+                            }
                         }
                     }
                 }
@@ -167,7 +196,7 @@ class ArtNetSender {
         }
     }
 
-    private fun fillPacket(p: ByteArray, universe: Int, sequence: Int) {
+    private fun fillPacket(p: ByteArray, universe: Int, sequence: Int, data: ByteArray) {
         ArtNet.writeHeader(p, ArtNet.OP_DMX)
         p[12] = sequence.toByte()                         // Sequence 1..255
         p[13] = 0x00                                      // Physical port (informational)
@@ -175,7 +204,7 @@ class ArtNetSender {
         p[15] = ((universe shr 8) and 0x7F).toByte()      // Net
         p[16] = (DMX_CHANNELS shr 8).toByte()             // Length, big endian
         p[17] = (DMX_CHANNELS and 0xFF).toByte()
-        synchronized(lock) { dmx.copyInto(p, HEADER_SIZE) }
+        data.copyInto(p, HEADER_SIZE, 0, DMX_CHANNELS)
     }
 
     companion object {

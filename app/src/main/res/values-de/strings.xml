@@ -110,4 +110,7 @@
     <string name="set_continuous_hint">An: ständig volle Frames mit der max. Rate – das erwarten die meisten Lampen und Nodes. Aus (Check-Modus): nur bei Änderung plus Keep-Alive, spart Bandbreite.</string>
     <string name="set_limited_bc">Broadcast an 255.255.255.255</string>
     <string name="set_limited_bc_hint">An: erreicht jedes Gerät im WLAN/LAN, auch mit anderem IP-Bereich. Aus: nur das eigene Subnetz (z. B. 192.168.178.255). Eine eingetragene Ziel-IP hat immer Vorrang.</string>
+    <string name="tab_show">Show</string>
+    <string name="tab_patch">Patch</string>
+    <string name="import_done">Import</string>
 </resources>

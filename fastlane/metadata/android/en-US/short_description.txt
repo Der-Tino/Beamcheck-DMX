@@ -1,1 +1,1 @@
-Simple DMX test faders over Art-Net – no ads, no tracking
+Live light show controller and DMX test tool over Art-Net – no ads

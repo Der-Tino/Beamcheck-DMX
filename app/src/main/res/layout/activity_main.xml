@@ -15,6 +15,34 @@
         android:paddingHorizontal="8dp">
 
         <Button
+            android:id="@+id/tabShow"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/tab_show"
+            android:textSize="16sp"
+            android:maxLines="1"
+            android:paddingHorizontal="2dp"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMaxTextSize="16sp" />
+
+        <Button
+            android:id="@+id/tabPatch"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/tab_patch"
+            android:textSize="16sp"
+            android:maxLines="1"
+            android:paddingHorizontal="2dp"
+            android:autoSizeTextType="uniform"
+            android:autoSizeMinTextSize="11sp"
+            android:autoSizeMaxTextSize="16sp" />
+
+        <Button
             android:id="@+id/tabFader"
             style="?android:attr/borderlessButtonStyle"
             android:layout_width="0dp"
@@ -543,6 +571,21 @@
                 android:textSize="18sp" />
         </LinearLayout>
     </LinearLayout>
+
+    <!-- ===================== Show + Patch pages (built in code) ===================== -->
+    <FrameLayout
+        android:id="@+id/showPage"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:id="@+id/patchPage"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
 
     <!-- ===================== Tinotronix page ===================== -->
     <FrameLayout

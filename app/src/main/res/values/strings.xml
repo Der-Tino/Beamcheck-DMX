@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Beamcheck DMX</string>
+    <string name="app_name">TinoDMX</string>
     <string name="universe">Universe</string>
     <string name="send">Send</string>
     <string name="target_hint">Target IP (empty = broadcast)</string>
@@ -111,4 +111,7 @@
     <string name="set_continuous_hint">On: full frames at the max. rate all the time – what most fixtures and nodes expect. Off (check mode): only on change plus keep-alive, saves bandwidth.</string>
     <string name="set_limited_bc">Broadcast to 255.255.255.255</string>
     <string name="set_limited_bc_hint">On: reaches every device on the Wi-Fi/LAN, even with another IP range. Off: only the phone\'s own subnet (e.g. 192.168.178.255). An entered target IP always wins.</string>
+    <string name="tab_show">Show</string>
+    <string name="tab_patch">Patch</string>
+    <string name="import_done">Import</string>
 </resources>

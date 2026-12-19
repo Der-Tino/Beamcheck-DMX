@@ -1,0 +1,549 @@
+package io.github.dertino.beamcheck.show
+
+import android.app.Activity
+import android.app.AlertDialog
+import android.content.res.Configuration
+import android.graphics.drawable.GradientDrawable
+import android.text.InputType
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.HorizontalScrollView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.File
+
+fun tr(de: String, en: String) = if (Lang.de) de else en
+
+/**
+ * The live page: scene pads, show keys (blackout, smoke, strobe, blinder, tap), fixture
+ * groups and the colour / dimmer / movement pages with their effects – after the Wolfmix.
+ */
+class ShowPanel(
+    private val act: Activity,
+    private val engine: ShowEngine,
+    private val setSending: (Boolean) -> Unit,
+    private val isSending: () -> Boolean,
+) {
+    private val d = act.resources.displayMetrics.density
+    private fun dp(v: Int) = (v * d).toInt()
+
+    val root = LinearLayout(act)
+    private val gridBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+    private val controls = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), 0, dp(6), dp(12)) }
+    private val controlsScroll = ScrollView(act).apply { addView(controls); isFillViewport = true }
+    private val grid = SceneGridView(act)
+    private val hint = TextView(act).apply { alpha = 0.7f; setPadding(dp(8), dp(8), dp(8), dp(8)) }
+
+    private var show: LoadedShow? = null
+    private var dataFile: File? = null
+    private val scenes = arrayOfNulls<Scene>(MAX_SCENES)
+    private var gridSize = 0          // 0 = by screen size
+    private var activeScene = -1
+
+    private val selection = LinkedHashSet<String>()   // chosen group keys
+    private var page = 0                               // 0 colour, 1 dimmer, 2 movement
+    private var paletteTarget = 0                      // 0 static colour, 1 FX colour A, 2 FX colour B
+    private var fxA = 0xFF0000
+    private var fxB = 0x0000FF
+    private var speed = 4
+    private var size = 1f
+    private var fan = 0.5f
+
+    private lateinit var recBtn: Button
+    private lateinit var editBtn: Button
+    private lateinit var tapBtn: Button
+    private lateinit var outBtn: Button
+    private lateinit var groupRow: LinearLayout
+    private lateinit var pageBox: LinearLayout
+    private val pageTabs = ArrayList<Button>()
+    private var recording = false
+    private var editing = false
+
+    init {
+        grid.onTap = { onScene(it) }
+        buildGridBox()
+        buildControls()
+        arrange()
+    }
+
+    // ------------------------------------------------------------------ layout
+
+    fun arrange() {
+        root.removeAllViews()
+        (gridBox.parent as? ViewGroup)?.removeView(gridBox)
+        (controlsScroll.parent as? ViewGroup)?.removeView(controlsScroll)
+        val land = act.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        root.orientation = if (land) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        if (land) {
+            root.addView(gridBox, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1.1f))
+            root.addView(controlsScroll, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f))
+        } else {
+            root.addView(gridBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+            root.addView(controlsScroll, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1.15f))
+        }
+        applyGridSize()
+    }
+
+    private fun applyGridSize() {
+        val sw = act.resources.configuration.smallestScreenWidthDp
+        val n = if (gridSize > 0) gridSize else when { sw >= 720 -> 6; sw >= 600 -> 5; else -> 4 }
+        grid.cols = n; grid.rows = n
+        refreshGrid()
+    }
+
+    private fun buildGridBox() {
+        val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), 0, dp(6), 0) }
+        head.addView(TextView(act).apply { text = tr("SZENEN", "SCENES"); textSize = 13f; alpha = 0.7f },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        recBtn = smallBtn("● REC") { recording = !recording; editing = false; refreshGrid() }
+        editBtn = smallBtn("✎") { editing = !editing; recording = false; refreshGrid() }
+        head.addView(recBtn); head.addView(editBtn)
+        head.addView(smallBtn("▦") { pickGridSize() })
+        gridBox.addView(head)
+        gridBox.addView(hint)
+        gridBox.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
+    }
+
+    private fun buildControls() {
+        // show keys
+        val keys = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        keys.addView(latchKey("BLACKOUT", 0xFFD03030.toInt()) { on -> engine.blackout = on }, keyLp())
+        keys.addView(holdKey(tr("NEBEL", "SMOKE"), 0xFFB0B0B0.toInt()) { on -> engine.smoke = on }, keyLp())
+        keys.addView(holdKey("STROBE", 0xFFE0E0E0.toInt()) { on -> engine.strobe = on }, keyLp())
+        keys.addView(holdKey("BLINDER", 0xFFFFF0C8.toInt()) { on -> engine.blinder = on }, keyLp())
+        tapBtn = Button(act).apply {
+            isAllCaps = false; textSize = 13f
+            setOnClickListener { engine.tap(); updateTap(); saveSoon() }
+            setOnLongClickListener { askBpm(); true }
+        }
+        keys.addView(tapBtn, keyLp())
+        controls.addView(keys)
+        updateTap()
+
+        controls.addView(sliderRow("Master", 100, (engine.master * 100).toInt(), { "$it %" }) { engine.master = it / 100f; saveSoon() })
+        controls.addView(sliderRow(tr("Strobe-Hz", "Strobe Hz"), 24, engine.strobeHz.toInt() - 1, { "${it + 1} Hz" }) { engine.strobeHz = it + 1f; saveSoon() })
+        controls.addView(sliderRow(tr("Überblenden", "Fade"), 50, (engine.fadeMs / 100).toInt(), { String.format("%.1f s", it / 10f) }) { engine.fadeMs = it * 100L; saveSoon() })
+
+        // groups
+        groupRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        controls.addView(label(tr("GERÄTE", "FIXTURES")))
+        controls.addView(HorizontalScrollView(act).apply { addView(groupRow); isHorizontalScrollBarEnabled = false })
+
+        // pages
+        val tabs = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
+        for ((i, t) in listOf(tr("FARBE", "COLOUR"), "DIMMER", tr("BEWEGUNG", "MOVE")).withIndex()) {
+            val b = smallBtn(t) { page = i; buildPage() }
+            pageTabs.add(b)
+            tabs.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        controls.addView(tabs)
+        pageBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
+        controls.addView(pageBox)
+
+        // bottom
+        val bottom = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
+        outBtn = smallBtn("") { setSending(!isSending()); updateOutput() }
+        bottom.addView(outBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bottom.addView(smallBtn(tr("Blinder/Strobe …", "Blinder/strobe …")) { setupKeys() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        controls.addView(bottom)
+        buildPage()
+        updateOutput()
+    }
+
+    fun updateOutput() {
+        if (!::outBtn.isInitialized) return
+        val on = isSending()
+        outBtn.text = if (on) tr("● AUSGABE AN", "● OUTPUT ON") else tr("○ AUSGABE AUS", "○ OUTPUT OFF")
+        outBtn.alpha = if (on) 1f else 0.6f
+    }
+
+    private fun keyLp() = LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginEnd = dp(4) }
+
+    private fun bg(color: Int, stroke: Int? = null) = GradientDrawable().apply {
+        setColor(color); cornerRadius = 8f * d; if (stroke != null) setStroke(dp(1), stroke)
+    }
+
+    private fun holdKey(t: String, lit: Int, onChange: (Boolean) -> Unit): Button = Button(act).apply {
+        text = t; textSize = 12f
+        background = bg(0xFF262626.toInt(), 0xFF555555.toInt()); setTextColor(0xFFFFFFFF.toInt())
+        setOnTouchListener { v, e ->
+            when (e.actionMasked) {
+                MotionEvent.ACTION_DOWN -> { background = bg(lit); setTextColor(0xFF000000.toInt()); v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); onChange(true) }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { background = bg(0xFF262626.toInt(), 0xFF555555.toInt()); setTextColor(0xFFFFFFFF.toInt()); onChange(false) }
+            }
+            true
+        }
+    }
+
+    private fun latchKey(t: String, lit: Int, onChange: (Boolean) -> Unit): Button = Button(act).apply {
+        var on = false
+        text = t; textSize = 12f
+        background = bg(0xFF262626.toInt(), 0xFF555555.toInt()); setTextColor(0xFFFFFFFF.toInt())
+        setOnClickListener {
+            on = !on
+            background = if (on) bg(lit) else bg(0xFF262626.toInt(), 0xFF555555.toInt())
+            onChange(on)
+        }
+    }
+
+    private fun smallBtn(t: String, onClick: () -> Unit) = Button(act, null, android.R.attr.borderlessButtonStyle).apply {
+        text = t; isAllCaps = false; textSize = 13f; setOnClickListener { onClick() }
+    }
+
+    private fun label(t: String) = TextView(act).apply { text = t; textSize = 12f; alpha = 0.6f; setPadding(dp(2), dp(10), 0, dp(2)) }
+
+    private fun sliderRow(name: String, max: Int, value: Int, fmt: (Int) -> String, onChange: (Int) -> Unit): View {
+        val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        row.addView(TextView(act).apply { text = name; minWidth = dp(84); textSize = 13f })
+        val v = TextView(act).apply { minWidth = dp(52); gravity = Gravity.END; textSize = 13f; text = fmt(value) }
+        row.addView(SeekBar(act).apply {
+            this.max = max; progress = value.coerceIn(0, max)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, p: Int, fromUser: Boolean) { v.text = fmt(p); if (fromUser) onChange(p) }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) {}
+            })
+        }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        row.addView(v)
+        return row
+    }
+
+    private fun updateTap() { tapBtn.text = "TAP\n${engine.bpm.toInt()} BPM" }
+
+    private fun askBpm() {
+        val e = EditText(act).apply { inputType = InputType.TYPE_CLASS_NUMBER; setText(engine.bpm.toInt().toString()) }
+        AlertDialog.Builder(act).setTitle("BPM").setView(e)
+            .setPositiveButton(android.R.string.ok) { _, _ -> e.text.toString().toFloatOrNull()?.let { engine.setBpm(it); updateTap(); saveSoon() } }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    // ------------------------------------------------------------------ groups / selection
+
+    /** key → (label, fixtures) */
+    private fun groups(): List<Triple<String, String, List<PatchedFixture>>> {
+        val s = show ?: return emptyList()
+        val out = ArrayList<Triple<String, String, List<PatchedFixture>>>()
+        out.add(Triple("*", tr("Alle", "All"), s.fixtures))
+        for ((ei, e) in s.doc.entries.withIndex()) {
+            val fx = s.fixtures.filter { it.entry == ei }
+            if (fx.isNotEmpty()) out.add(Triple("e$ei", if (fx.size > 1) "${e.name} (${fx.size})" else e.name, fx))
+        }
+        for ((gi, g) in s.doc.groups.withIndex()) {
+            val fx = s.fixtures.filter { f ->
+                val e = s.doc.entries.getOrNull(f.entry) ?: return@filter false
+                g.members.any { m -> m.entry.equals(e.name, true) && (m.instances.isEmpty() || (f.instance + 1) in m.instances) }
+            }
+            if (fx.isNotEmpty()) out.add(Triple("g$gi", "▣ ${g.name}", fx))
+        }
+        return out
+    }
+
+    private fun buildGroups() {
+        groupRow.removeAllViews()
+        for ((key, name, _) in groups()) {
+            val on = if (key == "*") selection.isEmpty() else key in selection
+            groupRow.addView(Button(act, null, android.R.attr.borderlessButtonStyle).apply {
+                text = name; isAllCaps = false; textSize = 13f
+                background = if (on) bg(0xFF5A4A1E.toInt(), 0xFFFFB300.toInt()) else bg(0xFF222222.toInt(), 0xFF444444.toInt())
+                setPadding(dp(12), 0, dp(12), 0)
+                setOnClickListener {
+                    if (key == "*") selection.clear() else if (!selection.remove(key)) selection.add(key)
+                    buildGroups()
+                }
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginEnd = dp(6) })
+        }
+    }
+
+    /** Chosen fixtures in patch order, only those that can do what the page is for. */
+    private fun selected(filter: (PatchedFixture) -> Boolean): List<PatchedFixture> {
+        val s = show ?: return emptyList()
+        val all = groups()
+        val chosen = if (selection.isEmpty()) s.fixtures.toSet()
+        else all.filter { it.first in selection }.flatMap { it.third }.toSet()
+        return s.fixtures.filter { it in chosen && filter(it) }
+    }
+
+    private val forColor: (PatchedFixture) -> Boolean = { it.hasColor }
+    private val forDim: (PatchedFixture) -> Boolean = { it.lightOutput }
+    private val forMove: (PatchedFixture) -> Boolean = { it.canMove }
+
+    // ------------------------------------------------------------------ pages
+
+    private fun buildPage() {
+        pageTabs.forEachIndexed { i, b -> b.alpha = if (i == page) 1f else 0.45f }
+        pageBox.removeAllViews()
+        when (page) {
+            0 -> colorPage()
+            1 -> dimmerPage()
+            else -> movePage()
+        }
+        fxParams()
+    }
+
+    private fun colorPage() {
+        val targets = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        val tb = ArrayList<Button>()
+        for ((i, t) in listOf(tr("Farbe", "Colour"), "FX A", "FX B").withIndex()) {
+            val b = smallBtn(t) { paletteTarget = i; tb.forEachIndexed { k, x -> x.alpha = if (k == i) 1f else 0.45f } }
+            b.alpha = if (i == paletteTarget) 1f else 0.45f
+            tb.add(b); targets.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        pageBox.addView(targets)
+        val pal = ShowEngine.PALETTE
+        for (row in 0 until 2) {
+            val r = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0 until 8) {
+                val c = pal[row * 8 + k]
+                r.addView(View(act).apply {
+                    background = bg(ShowEngine.display(c), 0xFF555555.toInt())
+                    setOnClickListener { onPalette(c) }
+                    if (c == ShowEngine.UV_COLOR) contentDescription = "UV"
+                }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+            }
+            pageBox.addView(r)
+        }
+        fxGrid(if (Lang.de) ShowEngine.COLOR_FX_DE else ShowEngine.COLOR_FX_EN, { it.colorFx }, forColor)
+    }
+
+    private fun onPalette(c: Int) {
+        when (paletteTarget) {
+            1 -> { fxA = c; updateSlots { it.colorA = c } }
+            2 -> { fxB = c; updateSlots { it.colorB = c } }
+            else -> {
+                val fx = selected(forColor)
+                engine.edit { l -> for (f in fx) { l.color[f.name] = c; l.colorFx.remove(f.name) } }
+            }
+        }
+    }
+
+    private fun dimmerPage() {
+        val fx = selected(forDim)
+        val cur = fx.firstOrNull()?.let { engine.look.dimmer[it.name] } ?: 1f
+        pageBox.addView(sliderRow(tr("Helligkeit", "Intensity"), 100, (cur * 100).toInt(), { "$it %" }) { v ->
+            val list = selected(forDim)
+            engine.edit { l -> for (f in list) l.dimmer[f.name] = v / 100f }
+        })
+        fxGrid(if (Lang.de) ShowEngine.BEAM_FX_DE else ShowEngine.BEAM_FX_EN, { it.beamFx }, forDim)
+    }
+
+    private fun movePage() {
+        val pad = XYPadView(act)
+        selected(forMove).firstOrNull()?.let { pad.x = engine.look.pan[it.name] ?: 0.5f; pad.y = engine.look.tilt[it.name] ?: 0.5f }
+        pad.onChange = { x, y ->
+            val list = selected(forMove)
+            engine.edit { l -> for (f in list) { l.pan[f.name] = x; l.tilt[f.name] = y } }
+        }
+        pageBox.addView(pad, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170)))
+        pageBox.addView(smallBtn(tr("Mitte", "Centre")) { pad.x = 0.5f; pad.y = 0.5f; pad.invalidate(); pad.onChange?.invoke(0.5f, 0.5f) })
+        fxGrid(if (Lang.de) ShowEngine.MOVE_FX_DE else ShowEngine.MOVE_FX_EN, { it.moveFx }, forMove)
+    }
+
+    private fun fxMap(l: Look) = when (page) { 0 -> l.colorFx; 1 -> l.beamFx; else -> l.moveFx }
+
+    private fun fxGrid(names: Array<String>, map: (Look) -> HashMap<String, FxSlot>, filter: (PatchedFixture) -> Boolean) {
+        pageBox.addView(label("FX"))
+        val running = selected(filter).mapNotNull { map(engine.look)[it.name]?.type }.toSet()
+        for (row in 0 until 2) {
+            val r = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+            for (k in 0 until 4) {
+                val type = row * 4 + k
+                r.addView(Button(act).apply {
+                    text = names[type]; isAllCaps = false; textSize = 12f
+                    background = if (type in running) bg(0xFF1E4A5A.toInt(), 0xFF40C0FF.toInt()) else bg(0xFF232323.toInt(), 0xFF444444.toInt())
+                    setOnClickListener { startFx(type, map, filter) }
+                }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+            }
+            pageBox.addView(r)
+        }
+        pageBox.addView(smallBtn(tr("FX aus", "FX off")) {
+            val list = selected(filter)
+            engine.edit { l -> list.forEach { map(l).remove(it.name) } }
+            buildPage()
+        })
+    }
+
+    private fun startFx(type: Int, map: (Look) -> HashMap<String, FxSlot>, filter: (PatchedFixture) -> Boolean) {
+        val list = selected(filter)
+        if (list.isEmpty()) return
+        val same = list.all { map(engine.look)[it.name]?.type == type }
+        engine.edit { l ->
+            val m = map(l)
+            if (same) list.forEach { m.remove(it.name) }
+            else {
+                val slot = FxSlot(type, list.map { it.name }, speed, size, fan, fxA, fxB)
+                list.forEach { m[it.name] = slot }
+            }
+        }
+        buildPage()
+    }
+
+    private fun updateSlots(change: (FxSlot) -> Unit) {
+        val list = selected { true }
+        engine.edit { l -> list.mapNotNull { fxMap(l)[it.name] }.distinct().forEach(change) }
+    }
+
+    private fun fxParams() {
+        pageBox.addView(label(tr("TEMPO (Beats pro Durchlauf)", "SPEED (beats per cycle)")))
+        val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        val bs = ArrayList<Button>()
+        for ((i, t) in ShowEngine.DIVISION_LABELS.withIndex()) {
+            val b = smallBtn(t) { speed = i; bs.forEachIndexed { k, x -> x.alpha = if (k == i) 1f else 0.4f }; updateSlots { it.speed = i } }
+            b.alpha = if (i == speed) 1f else 0.4f; b.minWidth = 0; b.minimumWidth = 0
+            bs.add(b); row.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        }
+        pageBox.addView(row)
+        pageBox.addView(sliderRow(tr("Größe", "Size"), 100, (size * 100).toInt(), { "$it %" }) { size = it / 100f; updateSlots { s -> s.size = size } })
+        pageBox.addView(sliderRow(tr("Fächer", "Fan"), 100, (fan * 100).toInt(), { "$it %" }) { fan = it / 100f; updateSlots { s -> s.fan = fan } })
+    }
+
+    // ------------------------------------------------------------------ scenes
+
+    private fun refreshGrid() {
+        if (!::recBtn.isInitialized) return
+        val n = grid.cols * grid.rows
+        grid.items = List(n) { i -> scenes[i]?.let { SceneGridView.Item(it.name, it.padColor(), true) } ?: SceneGridView.Item("", 0, false) }
+        grid.active = activeScene
+        grid.recording = recording
+        grid.editing = editing
+        recBtn.alpha = if (recording) 1f else 0.5f
+        recBtn.setTextColor(if (recording) 0xFFFF5050.toInt() else 0xFFFFFFFF.toInt())
+        editBtn.alpha = if (editing) 1f else 0.5f
+        grid.invalidate()
+    }
+
+    private fun onScene(i: Int) {
+        when {
+            recording -> {
+                val name = scenes[i]?.name ?: "${tr("Szene", "Scene")} ${i + 1}"
+                scenes[i] = Scene(name, synchronized(engine.lock) { engine.look.copy() })
+                activeScene = i
+                recording = false
+                save()
+            }
+            editing -> editScene(i)
+            scenes[i] != null -> { engine.recall(scenes[i]!!); activeScene = i; buildPage() }
+        }
+        refreshGrid()
+    }
+
+    private fun editScene(i: Int) {
+        val s = scenes[i] ?: return
+        val e = EditText(act).apply { setText(s.name); inputType = InputType.TYPE_CLASS_TEXT }
+        AlertDialog.Builder(act).setTitle(tr("Szene", "Scene") + " ${i + 1}").setView(e)
+            .setPositiveButton(android.R.string.ok) { _, _ -> s.name = e.text.toString().trim().ifEmpty { s.name }; save(); refreshGrid() }
+            .setNeutralButton(tr("Löschen", "Delete")) { _, _ -> scenes[i] = null; if (activeScene == i) activeScene = -1; save(); refreshGrid() }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    private fun pickGridSize() {
+        val labels = arrayOf(tr("Automatisch", "Automatic"), "4 × 4", "5 × 5", "6 × 6")
+        AlertDialog.Builder(act).setTitle(tr("Szenen-Raster", "Scene grid"))
+            .setItems(labels) { _, w -> gridSize = if (w == 0) 0 else w + 3; applyGridSize(); save() }.show()
+    }
+
+    private fun setupKeys() {
+        val s = show ?: return
+        val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+        box.addView(TextView(act).apply {
+            text = tr("Welche Geräte machen bei BLINDER und STROBE mit? Geräte mit Strobe-Kanal blitzen selbst, die anderen blinkt die App.",
+                "Which fixtures take part in BLINDER and STROBE? Fixtures with a strobe channel strobe themselves, the app blinks the others.")
+            alpha = 0.7f; textSize = 12f
+        })
+        val rows = ArrayList<Triple<String, CheckBox, CheckBox>>()
+        for (f in s.fixtures.filter { it.lightOutput }) {
+            val r = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            r.addView(TextView(act).apply { text = f.name }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val b = CheckBox(act).apply { text = "Blinder"; isChecked = f.name !in engine.noBlinder }
+            val st = CheckBox(act).apply { text = "Strobe"; isChecked = f.name !in engine.noStrobe }
+            r.addView(b); r.addView(st)
+            rows.add(Triple(f.name, b, st))
+            box.addView(r)
+        }
+        AlertDialog.Builder(act).setTitle(tr("Blinder & Strobe", "Blinder & strobe")).setView(ScrollView(act).apply { addView(box) })
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                synchronized(engine.lock) {
+                    for ((n, b, st) in rows) {
+                        if (b.isChecked) engine.noBlinder.remove(n) else engine.noBlinder.add(n)
+                        if (st.isChecked) engine.noStrobe.remove(n) else engine.noStrobe.add(n)
+                    }
+                }
+                save()
+            }
+            .setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    // ------------------------------------------------------------------ show / storage
+
+    fun setShow(s: LoadedShow?) {
+        save()
+        show = s
+        engine.show = s
+        selection.clear()
+        activeScene = -1
+        scenes.fill(null)
+        dataFile = s?.let { File(File(act.filesDir, "shows").apply { mkdirs() }, (it.name.ifEmpty { "_default" }) + ".json") }
+        load()
+        hint.visibility = if (s == null || s.fixtures.isEmpty()) View.VISIBLE else View.GONE
+        hint.text = tr("Noch keine Geräte gepatcht – im Tab „Patch“ Geräte anlegen oder einen Patch importieren.",
+            "No fixtures patched yet – add fixtures or import a patch in the “Patch” tab.")
+        buildGroups()
+        buildPage()
+        applyGridSize()
+    }
+
+    private fun load() {
+        val f = dataFile ?: return
+        engine.edit { l -> l.color.clear(); l.dimmer.clear(); l.pan.clear(); l.tilt.clear(); l.colorFx.clear(); l.beamFx.clear(); l.moveFx.clear() }
+        engine.noBlinder.clear(); engine.noStrobe.clear()
+        if (!f.exists()) return
+        try {
+            val o = JSONObject(f.readText())
+            o.optJSONArray("scenes")?.let { a -> for (i in 0 until minOf(a.length(), MAX_SCENES)) a.optJSONObject(i)?.let { scenes[i] = Scene.fromJson(it) } }
+            gridSize = o.optInt("grid", 0)
+            engine.setBpm(o.optDouble("bpm", 120.0).toFloat())
+            engine.fadeMs = o.optLong("fade", 0)
+            engine.master = o.optDouble("master", 1.0).toFloat()
+            engine.strobeHz = o.optDouble("strobeHz", 10.0).toFloat()
+            o.optJSONArray("noBlinder")?.let { a -> for (i in 0 until a.length()) engine.noBlinder.add(a.optString(i)) }
+            o.optJSONArray("noStrobe")?.let { a -> for (i in 0 until a.length()) engine.noStrobe.add(a.optString(i)) }
+            o.optJSONObject("live")?.let { val l = Look.fromJson(it); engine.edit { cur ->
+                cur.color.putAll(l.color); cur.dimmer.putAll(l.dimmer); cur.pan.putAll(l.pan); cur.tilt.putAll(l.tilt)
+                cur.colorFx.putAll(l.colorFx); cur.beamFx.putAll(l.beamFx); cur.moveFx.putAll(l.moveFx)
+            } }
+        } catch (_: Exception) {}
+        updateTap()
+    }
+
+    private var savePending = false
+    private fun saveSoon() {
+        if (savePending) return
+        savePending = true
+        root.postDelayed({ savePending = false; save() }, 1500)
+    }
+
+    fun save() {
+        val f = dataFile ?: return
+        try {
+            val o = JSONObject()
+            o.put("scenes", JSONArray().apply { scenes.forEach { put(it?.toJson() ?: JSONObject.NULL) } })
+            o.put("grid", gridSize); o.put("bpm", engine.bpm.toDouble()); o.put("fade", engine.fadeMs)
+            o.put("master", engine.master.toDouble()); o.put("strobeHz", engine.strobeHz.toDouble())
+            o.put("noBlinder", JSONArray(engine.noBlinder.toList())); o.put("noStrobe", JSONArray(engine.noStrobe.toList()))
+            o.put("live", synchronized(engine.lock) { engine.look.toJson() })
+            val tmp = File(f.parentFile, f.name + ".tmp")
+            tmp.writeText(o.toString())
+            tmp.renameTo(f)
+        } catch (_: Exception) {}
+    }
+
+    companion object { const val MAX_SCENES = 36 }
+}

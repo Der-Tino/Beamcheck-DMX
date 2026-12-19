@@ -8,11 +8,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "io.github.dertino.beamcheck"
+        applicationId = "io.github.dertino.tinodmx"
         minSdk = 26
         targetSdk = 35
-        versionCode = 12
-        versionName = "1.5.0"
+        versionCode = 13
+        versionName = "2.0.0"
     }
 
     buildTypes {

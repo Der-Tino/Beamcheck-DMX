@@ -9,6 +9,14 @@ import android.graphics.drawable.GradientDrawable
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.content.Intent
+import android.net.Uri
+import io.github.dertino.beamcheck.show.ConfigStore
+import io.github.dertino.beamcheck.show.Importer
+import io.github.dertino.beamcheck.show.LoadedShow
+import io.github.dertino.beamcheck.show.PatchPanel
+import io.github.dertino.beamcheck.show.ShowEngine
+import io.github.dertino.beamcheck.show.ShowPanel
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
@@ -160,6 +168,9 @@ class MainActivity : Activity() {
         tabMonitor.setOnClickListener { showTab(TAB_MONITOR) }
         tabScope.setOnClickListener { showTab(TAB_SCOPE) }
         tabPads.setOnClickListener { showTab(TAB_PADS) }
+        // the Pads page is superseded by the Show page
+        tabPads.visibility = View.GONE
+        setupShow()
         findViewById<Button>(R.id.settingsButton).setOnClickListener { showSettings() }
 
         // --- fader page ---
@@ -169,6 +180,7 @@ class MainActivity : Activity() {
             if (::padsSendSwitch.isInitialized && padsSendSwitch.isChecked != on) padsSendSwitch.isChecked = on
             if (on) startSending() else stopSending()
             updatePadsHint()
+            if (::showPanel.isInitialized) showPanel.updateOutput()
         }
         findViewById<Button>(R.id.addButton).setOnClickListener {
             addRow(nextChannel(), 0)
@@ -306,8 +318,10 @@ class MainActivity : Activity() {
         resumed = false
         ui.removeCallbacks(refresh)
         scopeView.setActive(false)
-        // Focus lost (other app, notification shade, split screen): stop sending if wanted.
-        if (autoStop) sendSwitch.isChecked = false
+        // Focus lost (other app, notification shade, split screen): stop sending if wanted –
+        // never during a show, the light must not drop because of a notification.
+        if (autoStop && currentTab != TAB_SHOW) sendSwitch.isChecked = false
+        if (::showPanel.isInitialized) showPanel.save()
         saveState()
     }
 
@@ -330,6 +344,109 @@ class MainActivity : Activity() {
         monitor.stop()
         releaseMulticastLock()
         super.onDestroy()
+    }
+
+    // --- Show + Patch (TinoDMX) ---------------------------------------------------
+
+    private val showEngine = ShowEngine()
+    private lateinit var config: ConfigStore
+    private lateinit var showPanel: ShowPanel
+    private lateinit var patchPanel: PatchPanel
+
+    private fun setupShow() {
+        config = ConfigStore(this)
+        showPanel = ShowPanel(this, showEngine, setSending = { on -> sendSwitch.isChecked = on }, isSending = { sendSwitch.isChecked })
+        patchPanel = PatchPanel(this, config, onChanged = { loadPatch(it) }, requestImport = { pickImport() })
+        findViewById<android.widget.FrameLayout>(R.id.showPage).addView(showPanel.root)
+        findViewById<android.widget.FrameLayout>(R.id.patchPage).addView(patchPanel.root)
+        findViewById<View>(R.id.tabShow).setOnClickListener { showTab(TAB_SHOW) }
+        findViewById<View>(R.id.tabPatch).setOnClickListener { showTab(TAB_PATCH) }
+        sender.provider = { showEngine.render() }
+        loadPatch(prefs.getString(KEY_PATCH, "") ?: "")
+        handleIncoming(intent)
+    }
+
+    /** Loads a patch in the background (the library may need unpacking first). */
+    private fun loadPatch(name: String) {
+        prefs.edit().putString(KEY_PATCH, name).apply()
+        Thread {
+            val s: LoadedShow? = try { config.load(name) } catch (e: Exception) { null }
+            runOnUiThread {
+                showPanel.setShow(s)
+                patchPanel.setShow(name, s)
+            }
+        }.start()
+    }
+
+    private fun pickImport() {
+        val i = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(i, REQ_IMPORT)
+    }
+
+    @Deprecated("plain Activity without AndroidX")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQ_IMPORT || resultCode != RESULT_OK || data == null) return
+        val uris = ArrayList<Uri>()
+        data.clipData?.let { c -> for (k in 0 until c.itemCount) uris.add(c.getItemAt(k).uri) }
+        data.data?.let { if (it !in uris) uris.add(it) }
+        importUris(uris)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIncoming(intent)
+    }
+
+    private fun handleIncoming(i: Intent?) {
+        i ?: return
+        val uris = ArrayList<Uri>()
+        when (i.action) {
+            Intent.ACTION_VIEW -> i.data?.let { uris.add(it) }
+            Intent.ACTION_SEND -> {
+                @Suppress("DEPRECATION")
+                (i.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))?.let { uris.add(it) }
+            }
+        }
+        if (uris.isEmpty()) return
+        i.action = Intent.ACTION_MAIN   // don't import again on rotation / resume
+        showTab(TAB_PATCH)
+        importUris(uris)
+    }
+
+    private fun importUris(uris: List<Uri>) {
+        if (uris.isEmpty()) return
+        val importer = Importer(this, config)
+        Thread {
+            val lines = ArrayList<String>()
+            var patch: String? = null
+            for (u in uris) {
+                try {
+                    val r = importer.import(u)
+                    lines.addAll(r.lines)
+                    r.patch?.let { patch = it }
+                } catch (e: Exception) {
+                    lines.add("⚠ " + (e.message ?: e.toString()))
+                }
+            }
+            runOnUiThread {
+                AlertDialog.Builder(this).setTitle(getString(R.string.import_done))
+                    .setMessage(lines.joinToString("\n"))
+                    .setPositiveButton(android.R.string.ok, null).show()
+                loadPatch(patch ?: patchPanel.patchName)
+            }
+        }.start()
+    }
+
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (::showPanel.isInitialized) showPanel.arrange()
     }
 
     // --- Tabs ------------------------------------------------------------------
@@ -355,6 +472,10 @@ class MainActivity : Activity() {
         monitorPage.visibility = if (tab == TAB_MONITOR) View.VISIBLE else View.GONE
         scopePage.visibility = if (tab == TAB_SCOPE) View.VISIBLE else View.GONE
         padsPage.visibility = if (tab == TAB_PADS) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.showPage).visibility = if (tab == TAB_SHOW) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.patchPage).visibility = if (tab == TAB_PATCH) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.tabShow).alpha = if (tab == TAB_SHOW) 1f else 0.5f
+        findViewById<View>(R.id.tabPatch).alpha = if (tab == TAB_PATCH) 1f else 0.5f
         tabPads.alpha = if (tab == TAB_PADS) 1f else 0.5f
         tabFader.alpha = if (tab == TAB_FADER) 1f else 0.5f
         tabMonitor.alpha = if (tab == TAB_MONITOR) 1f else 0.5f
@@ -1344,9 +1465,8 @@ class MainActivity : Activity() {
         val fmt = prefs.getInt(KEY_FORMAT, 0).coerceIn(0, DmxGridView.Format.values().size - 1)
         setFormat(DmxGridView.Format.values()[fmt])
         // older versions stored only "monitor tab yes/no"
-        val tab = if (prefs.contains(KEY_TAB)) prefs.getInt(KEY_TAB, TAB_FADER)
-        else if (prefs.getBoolean(KEY_MONITOR_TAB, false)) TAB_MONITOR else TAB_FADER
-        showTab(tab.coerceIn(TAB_FADER, TAB_PADS))
+        val tab = if (prefs.contains(KEY_TAB)) prefs.getInt(KEY_TAB, TAB_SHOW) else TAB_SHOW
+        showTab(if (tab == TAB_PADS) TAB_SHOW else tab.coerceIn(TAB_FADER, TAB_PATCH))
     }
 
     private fun watcher(onChange: () -> Unit) = object : TextWatcher {
@@ -1378,6 +1498,10 @@ class MainActivity : Activity() {
         private const val TAB_MONITOR = 1
         private const val TAB_SCOPE = 2
         private const val TAB_PADS = 3
+        private const val TAB_SHOW = 4
+        private const val TAB_PATCH = 5
+        private const val KEY_PATCH = "show_patch"
+        private const val REQ_IMPORT = 41
         private const val KEY_PADS = "pads"
         private const val KEY_MASTER = "master"
         private const val KEY_STROBE_RATE = "strobe_rate"
