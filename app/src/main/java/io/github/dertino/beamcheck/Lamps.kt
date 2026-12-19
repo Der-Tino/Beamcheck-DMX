@@ -32,8 +32,37 @@ data class Lamp(
     var amber: Int = 0, var uv: Int = 0,
     var dimmer: Int = 255,
     var selected: Boolean = true,
+    /** Takes part in BLINDER; [blinderCh] = colour channels driven to full ("" = all of R G B W it has). */
+    var blinder: Boolean = true,
+    var blinderCh: String = "",
+    /** Takes part in STROBE; [strobeBlink] = blink by the app even if it has its own S channel. */
+    var strobe: Boolean = true,
+    var strobeBlink: Boolean = false,
 ) {
     val channelCount get() = layout.length
+
+    /** Colour channels this lamp has (in RGBWAU order). */
+    fun colourChannels() = "RGBWAU".filter { layout.contains(it) }
+
+    fun blinderChannels() = blinderCh.filter { layout.contains(it) }.ifEmpty { "RGBW".filter { layout.contains(it) } }
+
+    /** Strobes with its own S channel (else the app blinks it). */
+    fun ownStrobe() = layout.contains('S') && !strobeBlink
+
+    /** BLINDER: the chosen colour channels and any dimmer to full, highest value wins. */
+    fun writeBlinder(frame: ByteArray, strobe: Int) {
+        val ch = blinderChannels()
+        for ((k, c) in layout.withIndex()) {
+            val idx = address - 1 + k
+            if (idx !in 0 until 512) continue
+            val v = when {
+                c == 'D' || c == 'F' || ch.contains(c) -> 255
+                c == 'S' -> strobe
+                else -> 0
+            }
+            if (v > (frame[idx].toInt() and 0xFF)) frame[idx] = v.toByte()
+        }
+    }
 
     /** Writes this lamp into a 512-byte frame; on overlaps the highest value wins. */
     fun writeInto(frame: ByteArray, strobe: Int = 0) {
@@ -77,6 +106,7 @@ data class Lamp(
         put("name", name); put("address", address); put("layout", layout)
         put("r", r); put("g", g); put("b", b); put("w", w); put("a", amber); put("u", uv)
         put("dim", dimmer); put("sel", selected)
+        put("blinder", blinder); put("blinderCh", blinderCh); put("strobe", strobe); put("strobeBlink", strobeBlink)
     }
 
     fun setColor(c: IntArray) { r = c[0]; g = c[1]; b = c[2]; w = c[3]; amber = c[4]; uv = c[5] }
@@ -89,6 +119,8 @@ data class Lamp(
             o.optString("name", "Lamp"), o.optInt("address", 1), o.optString("layout", "RGB"),
             o.optInt("r"), o.optInt("g"), o.optInt("b"), o.optInt("w"), o.optInt("a"), o.optInt("u"),
             o.optInt("dim", 255), o.optBoolean("sel", true),
+            o.optBoolean("blinder", true), o.optString("blinderCh", ""),
+            o.optBoolean("strobe", true), o.optBoolean("strobeBlink", false),
         )
 
         fun listToJson(l: List<Lamp>) = JSONArray().apply { l.forEach { put(it.toJson()) } }

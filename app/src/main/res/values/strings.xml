@@ -97,4 +97,14 @@
     <string name="pad_preview">The pad lights while you edit it.</string>
     <string name="tab_scope_desc">Tinotronix (full screen – EXIT or back to leave)</string>
     <string name="pads_hint_empty">No pads yet – set them up with ✎ Program</string>
+    <string name="blinder_setup">Set up BLINDER</string>
+    <string name="blinder_setup_hint">Ticked lamps go to full while BLINDER is held – only on the channels lit below (dimmer channels always go to full). Untick lamps that are no good as a blinder.</string>
+    <string name="blinder_no_colour">no colour channels – only dimmer/full</string>
+    <string name="strobe_setup">Set up STROBE</string>
+    <string name="strobe_setup_hint">Ticked lamps strobe while STROBE is held. Unticked lamps stay steady.</string>
+    <string name="strobe_own">Own strobe channel (S)</string>
+    <string name="strobe_blink">Blinked by the app</string>
+    <string name="strobe_blink_only">No S channel – blinked by the app</string>
+    <string name="ch_amber">Amb</string>
+    <string name="pads_hint_edit2">Tap a pad, STROBE or BLINDER to program it</string>
 </resources>

@@ -1,0 +1,1 @@
+Program mode: tap STROBE or BLINDER to choose which lamps take part. For the blinder you pick the colour channels per lamp; for the strobe whether a lamp uses its own S channel or is blinked by the app.

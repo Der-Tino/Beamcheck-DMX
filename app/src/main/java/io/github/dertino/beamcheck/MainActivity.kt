@@ -466,16 +466,17 @@ class MainActivity : Activity() {
         val strobeVal = if (strobeHeld) 10 + (strobeRate - 1) * 245 / 19 else 0
         val dark = strobeHeld && !strobePhase
         for (lamp in lamps) {
-            val ownStrobe = lamp.layout.contains('S')
-            if (dark && !ownStrobe) continue
-            lamp.copy(dimmer = lamp.dimmer * master / 255).writeInto(frame, strobeVal)
+            // lamps left out of the strobe neither blink nor get an S value
+            val sv = if (lamp.strobe && lamp.ownStrobe()) strobeVal else 0
+            if (dark && lamp.strobe && !lamp.ownStrobe()) continue
+            lamp.copy(dimmer = lamp.dimmer * master / 255).writeInto(frame, sv)
             for ((i, pad) in pads.withIndex()) {
                 val on = padActive[i] || i == previewPad
                 if (!on || !pad.used || lamp.address !in pad.lamps) continue
                 val src = if (i == previewPad) previewCopy ?: pad else pad
-                lamp.copy(dimmer = src.dimmer * master / 255).also { it.setColor(src.color) }.writeInto(frame, strobeVal)
+                lamp.copy(dimmer = src.dimmer * master / 255).also { it.setColor(src.color) }.writeInto(frame, sv)
             }
-            if (blinderHeld) lamp.copy(r = 255, g = 255, b = 255, w = 255, amber = 0, uv = 0, dimmer = 255).writeInto(frame, strobeVal)
+            if (blinderHeld && lamp.blinder) lamp.writeBlinder(frame, sv)
         }
         sender.setDmx(frame)
     }
@@ -559,14 +560,14 @@ class MainActivity : Activity() {
             })
         }
 
-        holdButton(findViewById(R.id.strobeButton), 0xFFE0E0E0.toInt()) { down ->
+        holdButton(findViewById(R.id.strobeButton), 0xFFE0E0E0.toInt(), onProgram = { programStrobe() }) { down ->
             strobeHeld = down
             ui.removeCallbacks(strobeTick)
             strobePhase = true
             if (down) ui.postDelayed(strobeTick, (500L / strobeRate).coerceAtLeast(20L))
             pushDmx()
         }
-        holdButton(findViewById(R.id.blinderButton), 0xFFFFF4D6.toInt()) { down ->
+        holdButton(findViewById(R.id.blinderButton), 0xFFFFF4D6.toInt(), onProgram = { programBlinder() }) { down ->
             blinderHeld = down
             pushDmx()
         }
@@ -575,12 +576,17 @@ class MainActivity : Activity() {
 
     /** A button that is "on" only while a finger rests on it. */
     @Suppress("ClickableViewAccessibility")
-    private fun holdButton(b: Button, litColor: Int, onChange: (Boolean) -> Unit) {
+    private fun holdButton(b: Button, litColor: Int, onProgram: () -> Unit, onChange: (Boolean) -> Unit) {
         val idle = GradientDrawable().apply { setColor(0xFF262626.toInt()); cornerRadius = dp(10).toFloat(); setStroke(dp(1), 0xFF555555.toInt()) }
         val lit = GradientDrawable().apply { setColor(litColor); cornerRadius = dp(10).toFloat() }
         b.background = idle
         b.setTextColor(0xFFFFFFFF.toInt())
         b.setOnTouchListener { v, e ->
+            // in program mode a tap sets up which lamps and channels the button uses
+            if (padsEdit.isChecked) {
+                if (e.actionMasked == MotionEvent.ACTION_UP) onProgram()
+                return@setOnTouchListener true
+            }
             when (e.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     b.background = lit; b.setTextColor(0xFF000000.toInt())
@@ -596,10 +602,96 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun lampDialog(title: Int, build: (LinearLayout) -> Unit, onSave: () -> Unit) {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(16), dp(8), dp(16), 0) }
+        if (lamps.isEmpty()) box.addView(TextView(this).apply { setText(R.string.pad_no_lamps); alpha = 0.7f })
+        else build(box)
+        AlertDialog.Builder(this)
+            .setTitle(title)
+            .setView(android.widget.ScrollView(this).apply { addView(box) })
+            .setPositiveButton(R.string.save) { _, _ -> onSave(); saveLamps(); pushDmx() }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    private fun lampHeader(box: LinearLayout, lamp: Lamp, checked: Boolean, onCheck: (Boolean) -> Unit): CheckBox =
+        CheckBox(this).apply {
+            text = "${lamp.name}  ·  DMX ${lamp.address}  ·  ${lamp.layout}"
+            isChecked = checked
+            setPadding(0, dp(8), 0, dp(8))
+            setOnCheckedChangeListener { _, c -> onCheck(c) }
+        }.also { box.addView(it) }
+
+    /** BLINDER: which lamps, and which of their colour channels go to full. */
+    private fun programBlinder() {
+        val use = lamps.map { it.blinder }.toMutableList()
+        val chans = lamps.map { StringBuilder(it.blinderChannels()) }
+        lampDialog(R.string.blinder_setup, build = { box ->
+            box.addView(TextView(this).apply { setText(R.string.blinder_setup_hint); alpha = 0.6f; textSize = 12f })
+            for ((i, lamp) in lamps.withIndex()) {
+                val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(32), 0, 0, dp(6)) }
+                lampHeader(box, lamp, use[i]) { c -> use[i] = c; row.alpha = if (c) 1f else 0.35f }
+                row.alpha = if (use[i]) 1f else 0.35f
+                val cc = lamp.colourChannels()
+                if (cc.isEmpty()) row.addView(TextView(this).apply { setText(R.string.blinder_no_colour); alpha = 0.7f })
+                for (c in cc) row.addView(ToggleButton(this).apply {
+                    textOn = channelName(c); textOff = channelName(c)
+                    isChecked = chans[i].contains(c)
+                    minWidth = 0; minimumWidth = dp(44)
+                    setOnCheckedChangeListener { _, on ->
+                        if (on) { if (!chans[i].contains(c)) chans[i].append(c) }
+                        else chans[i].deleteCharAt(chans[i].indexOf(c.toString()))
+                    }
+                })
+                box.addView(row)
+            }
+        }) {
+            for ((i, lamp) in lamps.withIndex()) {
+                lamp.blinder = use[i]
+                val picked = "RGBWAU".filter { chans[i].contains(it) }
+                // nothing picked = full white default; keep that explicit default empty
+                lamp.blinderCh = if (picked == "RGBW".filter { lamp.layout.contains(it) }) "" else picked
+                if (picked.isEmpty() && lamp.colourChannels().isNotEmpty()) lamp.blinder = false
+            }
+        }
+    }
+
+    /** STROBE: which lamps strobe, and whether they use their own S channel or are blinked by the app. */
+    private fun programStrobe() {
+        val use = lamps.map { it.strobe }.toMutableList()
+        val blink = lamps.map { it.strobeBlink }.toMutableList()
+        lampDialog(R.string.strobe_setup, build = { box ->
+            box.addView(TextView(this).apply { setText(R.string.strobe_setup_hint); alpha = 0.6f; textSize = 12f })
+            for ((i, lamp) in lamps.withIndex()) {
+                val sub = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(32), 0, 0, dp(6)) }
+                lampHeader(box, lamp, use[i]) { c -> use[i] = c; sub.alpha = if (c) 1f else 0.35f }
+                sub.alpha = if (use[i]) 1f else 0.35f
+                if (lamp.layout.contains('S')) {
+                    val ids = intArrayOf(View.generateViewId(), View.generateViewId())
+                    val g = RadioGroup(this)
+                    g.addView(RadioButton(this).apply { id = ids[0]; setText(R.string.strobe_own) })
+                    g.addView(RadioButton(this).apply { id = ids[1]; setText(R.string.strobe_blink) })
+                    g.check(if (blink[i]) ids[1] else ids[0])
+                    g.setOnCheckedChangeListener { _, id -> blink[i] = id == ids[1] }
+                    sub.addView(g)
+                } else {
+                    sub.addView(TextView(this).apply { setText(R.string.strobe_blink_only); alpha = 0.7f; textSize = 13f })
+                }
+                box.addView(sub)
+            }
+        }) {
+            for ((i, lamp) in lamps.withIndex()) { lamp.strobe = use[i]; lamp.strobeBlink = blink[i] }
+        }
+    }
+
+    private fun channelName(c: Char) = when (c) {
+        'R' -> "R"; 'G' -> "G"; 'B' -> "B"; 'W' -> "W"; 'A' -> getString(R.string.ch_amber); 'U' -> "UV"; else -> c.toString()
+    }
+
     private fun updatePadsHint() {
         if (!::padsHint.isInitialized) return
         padsHint.setText(when {
-            padsEdit.isChecked -> R.string.pads_hint_edit
+            padsEdit.isChecked -> R.string.pads_hint_edit2
             pads.none { it.used } -> R.string.pads_hint_empty
             !sendSwitch.isChecked -> R.string.pads_hint_nosend
             else -> R.string.pads_hint

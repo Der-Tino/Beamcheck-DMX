@@ -96,4 +96,14 @@
     <string name="pad_preview">Das Pad leuchtet, während du es bearbeitest.</string>
     <string name="tab_scope_desc">Tinotronix (Vollbild – EXIT oder Zurück zum Verlassen)</string>
     <string name="pads_hint_empty">Noch keine Pads – mit ✎ Programmieren belegen</string>
+    <string name="blinder_setup">BLINDER einrichten</string>
+    <string name="blinder_setup_hint">Angehakte Lampen gehen auf voll, solange BLINDER gehalten wird – nur auf den unten aktiven Kanälen (Dimmer-Kanäle immer voll). Lampen, die sich nicht als Blinder eignen, einfach abhaken.</string>
+    <string name="blinder_no_colour">keine Farbkanäle – nur Dimmer/voll</string>
+    <string name="strobe_setup">STROBE einrichten</string>
+    <string name="strobe_setup_hint">Angehakte Lampen blitzen, solange STROBE gehalten wird. Nicht angehakte leuchten ruhig weiter.</string>
+    <string name="strobe_own">Eigener Strobe-Kanal (S)</string>
+    <string name="strobe_blink">Von der App geblinkt</string>
+    <string name="strobe_blink_only">Kein S-Kanal – wird von der App geblinkt</string>
+    <string name="ch_amber">Amb</string>
+    <string name="pads_hint_edit2">Pad, STROBE oder BLINDER antippen zum Programmieren</string>
 </resources>
