@@ -121,6 +121,17 @@ class ArtNetMonitor {
         }
     }
 
+    /** Every sender/universe currently on the network ("ip/universe"), sorted by universe, then IP. */
+    fun activeKeys(): List<String> {
+        val now = SystemClock.elapsedRealtime()
+        synchronized(lock) {
+            return sources.values
+                .filter { now - it.lastSeen < SOURCE_TIMEOUT_MS && (showOwnPackets || !it.own) }
+                .sortedWith(compareBy({ it.universe }, { it.ip }))
+                .map { "${it.ip}/${it.universe}" }
+        }
+    }
+
     /** Sends an ArtPoll to [broadcast]; replies arrive in the node list. */
     fun poll(broadcast: InetAddress) {
         val s = socket ?: return

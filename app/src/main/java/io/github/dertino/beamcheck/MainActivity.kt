@@ -404,13 +404,13 @@ class MainActivity : Activity() {
         setScopeKey("${pick.ip}/${pick.universe}")
     }
 
-    /** SOURCE knob: next / previous universe of the same sender. */
+    /** SOURCE knob: next / previous universe on the network (all senders, sorted by universe). */
     private fun stepScopeSource(d: Int) {
-        val key = scopeKey ?: return
-        val keys = monitor.keysOf(key.substringBefore('/'))
+        val keys = monitor.activeKeys()
         if (keys.isEmpty()) return
-        val i = (keys.indexOf(key).coerceAtLeast(0) + d).coerceIn(0, keys.size - 1)
-        if (keys[i] != key) setScopeKey(keys[i])
+        val cur = keys.indexOf(scopeKey)
+        val i = if (cur < 0) (if (d > 0) 0 else keys.size - 1) else (cur + d).coerceIn(0, keys.size - 1)
+        if (keys[i] != scopeKey) setScopeKey(keys[i])
     }
 
     // --- Sending -----------------------------------------------------------
@@ -890,7 +890,8 @@ class MainActivity : Activity() {
             val t = sender.target?.hostAddress ?: "–"
             targetText.text = getString(R.string.sent_status, t, localNet?.name ?: "–", sender.packetsSent.toInt())
         }
-        if (currentTab == TAB_SCOPE && scopeKey == null) pickScopeSourceIfNeeded()
+        // also when the remembered sender (e.g. from an earlier session) hasn't sent anything this time
+        if (currentTab == TAB_SCOPE && (scopeKey == null || monitor.sourceData(scopeKey!!) == null)) pickScopeSourceIfNeeded()
         if (monitorPage.visibility != View.VISIBLE) return
 
         if (!monitor.isRunning) {

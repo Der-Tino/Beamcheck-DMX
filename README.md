@@ -48,7 +48,7 @@ No fixture library, no patching, no MIDI, no setup wizard. No ads, no tracking, 
 - A DMX scope after the Tektronix 475, ported from the MIDI ArtNet Bridge plugin: aluminium frame, CRT with graticule, knurled knobs
 - **DISPLAY**: values as DEC, % or HEX – or **TRACE**: all channels as one beam curve with afterglow
 - **MEMORY** marks every channel that has been above 0 since **CLEAR**
-- **INTENSITY**, **FOCUS**, **SCALE ILLUM**, **CH/DIV** zoom (512 … 16 channels), **POSITION**, **SOURCE** (the sender's universes), **CHANNEL** with CH / VALUE readout, **POWER**
+- **INTENSITY**, **FOCUS**, **SCALE ILLUM**, **CH/DIV** zoom (512 … 16 channels), **POSITION**, **SOURCE** (every universe on the network), **CHANNEL** with CH / VALUE readout, **POWER**
 - Shows the sender you tap in the Monitor's sender list; runs full screen in landscape, EXIT or the back gesture lead out
 - The monitor keeps running in the background by default, so MEMORY keeps collecting (can be switched off in the settings)
 

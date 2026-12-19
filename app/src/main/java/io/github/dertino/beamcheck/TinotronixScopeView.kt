@@ -142,9 +142,11 @@ class TinotronixScopeView @JvmOverloads constructor(
             if (!src.data.contentEquals(data) || !src.seen.contentEquals(seen) || src.len != len) dirty = true
             data = src.data; seen = src.seen; len = src.len
             if (src.active != linked) { linked = src.active; dirty = true }
-            val label = "U${src.universe}"
+            // several senders on one universe: U1·2 = the second of them
+            val keys = monitor?.activeKeys().orEmpty()
+            val same = keys.filter { it.substringAfter('/') == src.universe.toString() }
+            val label = if (same.size > 1) "U${src.universe}·${same.indexOf(key) + 1}" else "U${src.universe}"
             if (label != srcLabel) { srcLabel = label; dirty = true }
-            val keys = monitor?.keysOf(src.ip).orEmpty()
             val idx = keys.indexOf(key).coerceAtLeast(0)
             if (idx != srcIndex) { srcIndex = idx; dirty = true }
         } else {
