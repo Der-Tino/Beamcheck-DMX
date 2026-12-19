@@ -1,0 +1,1 @@
+Sends continuously at 44 Hz by default, like a lighting desk (the old on-change mode is now "check mode" in the settings). Broadcasts to 255.255.255.255 by default. The status line shows packets per second instead of a running total.

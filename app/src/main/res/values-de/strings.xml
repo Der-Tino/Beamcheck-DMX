@@ -25,11 +25,11 @@
     <string name="monitor_waiting">Lauscht auf Port 6454 – noch keine Daten für Universe %1$d</string>
     <string name="monitor_status">Universe %1$d: %2$d Pakete/s, zuletzt vor %3$s</string>
     <string name="monitor_no_net">Kein WLAN / lokales Netz gefunden</string>
-    <string name="sent_status">Sendet an %1$s über %2$s – %3$d Pakete gesendet</string>
+    <string name="sent_status">Sendet an %1$s über %2$s – %3$d Pakete/s</string>
     <string name="set_keepalive">Keep-Alive-Intervall (ms, 100–4000)</string>
-    <string name="set_keepalive_hint">So oft werden unveränderte Daten wiederholt, damit Nodes nicht in den Failsafe fallen.</string>
+    <string name="set_keepalive_hint">Nur im Check-Modus: so oft werden unveränderte Daten wiederholt, damit Nodes nicht in den Failsafe fallen.</string>
     <string name="set_maxrate">Max. DMX-Rate (Hz, 1–44)</string>
-    <string name="set_maxrate_hint">Höchste Paketrate, während du Fader bewegst.</string>
+    <string name="set_maxrate_hint">Paketrate beim dauerhaften Senden bzw. höchste Rate bei Änderungen (Check-Modus).</string>
     <string name="set_autostop">Senden stoppen, wenn die App nicht im Vordergrund ist</string>
     <string name="set_showown">Eigene Pakete dieses Handys im Monitor zeigen</string>
     <string name="ok">OK</string>
@@ -106,4 +106,8 @@
     <string name="strobe_blink_only">Kein S-Kanal – wird von der App geblinkt</string>
     <string name="ch_amber">Amb</string>
     <string name="pads_hint_edit2">Pad, STROBE oder BLINDER antippen zum Programmieren</string>
+    <string name="set_continuous">Dauerhaft senden (wie ein Lichtpult)</string>
+    <string name="set_continuous_hint">An: ständig volle Frames mit der max. Rate – das erwarten die meisten Lampen und Nodes. Aus (Check-Modus): nur bei Änderung plus Keep-Alive, spart Bandbreite.</string>
+    <string name="set_limited_bc">Broadcast an 255.255.255.255</string>
+    <string name="set_limited_bc_hint">An: erreicht jedes Gerät im WLAN/LAN, auch mit anderem IP-Bereich. Aus: nur das eigene Subnetz (z. B. 192.168.178.255). Eine eingetragene Ziel-IP hat immer Vorrang.</string>
 </resources>

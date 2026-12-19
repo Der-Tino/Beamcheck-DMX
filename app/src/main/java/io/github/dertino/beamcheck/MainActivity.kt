@@ -96,6 +96,7 @@ class MainActivity : Activity() {
     // Settings
     private var autoStop = true
     private var runInBackground = true
+    private var limitedBroadcast = true
 
     private val prefs by lazy { getSharedPreferences("state", MODE_PRIVATE) }
 
@@ -438,7 +439,13 @@ class MainActivity : Activity() {
         localNet = local
         monitor.ownAddress = local?.localAddress
         val manual = targetEdit.text.toString().trim()
-        val target = if (manual.isNotEmpty()) NetUtil.parseIPv4(manual) else local?.broadcast
+        // 255.255.255.255 reaches every device on the Wi-Fi/LAN segment, even ones set up with
+        // another IP range; on the phone's own hotspot (no bound network) the subnet broadcast is safer
+        val target = when {
+            manual.isNotEmpty() -> NetUtil.parseIPv4(manual)
+            limitedBroadcast && local?.network != null -> java.net.InetAddress.getByName("255.255.255.255")
+            else -> local?.broadcast
+        }
 
         if (target == null) {
             targetText.text = getString(if (manual.isNotEmpty()) R.string.invalid_ip else R.string.no_network)
@@ -888,7 +895,7 @@ class MainActivity : Activity() {
     private fun updateStatus() {
         if (sendSwitch.isChecked) {
             val t = sender.target?.hostAddress ?: "–"
-            targetText.text = getString(R.string.sent_status, t, localNet?.name ?: "–", sender.packetsSent.toInt())
+            targetText.text = getString(R.string.sent_status, t, localNet?.name ?: "–", sender.packetsPerSecond)
         }
         // also when the remembered sender (e.g. from an earlier session) hasn't sent anything this time
         if (currentTab == TAB_SCOPE && (scopeKey == null || monitor.sourceData(scopeKey!!) == null)) pickScopeSourceIfNeeded()
@@ -1006,8 +1013,20 @@ class MainActivity : Activity() {
             isChecked = monitor.showOwnPackets
             setPadding(0, pad / 2, 0, 0)
         }
-        box.addView(label(R.string.set_keepalive)); box.addView(keepAlive); box.addView(label(R.string.set_keepalive_hint, true))
+        val continuousSwitch = Switch(this).apply {
+            setText(R.string.set_continuous)
+            isChecked = sender.continuous
+            setPadding(0, pad / 2, 0, 0)
+        }
+        val limitedSwitch = Switch(this).apply {
+            setText(R.string.set_limited_bc)
+            isChecked = limitedBroadcast
+            setPadding(0, pad / 2, 0, 0)
+        }
+        box.addView(continuousSwitch); box.addView(label(R.string.set_continuous_hint, true))
         box.addView(label(R.string.set_maxrate)); box.addView(maxRate); box.addView(label(R.string.set_maxrate_hint, true))
+        box.addView(label(R.string.set_keepalive)); box.addView(keepAlive); box.addView(label(R.string.set_keepalive_hint, true))
+        box.addView(limitedSwitch); box.addView(label(R.string.set_limited_bc_hint, true))
         val backgroundSwitch = Switch(this).apply {
             setText(R.string.set_background)
             isChecked = runInBackground
@@ -1024,6 +1043,11 @@ class MainActivity : Activity() {
             .setPositiveButton(R.string.ok) { _, _ ->
                 keepAlive.text.toString().toIntOrNull()?.let { sender.keepAliveMs = it }
                 maxRate.text.toString().toIntOrNull()?.let { sender.maxRateHz = it }
+                sender.continuous = continuousSwitch.isChecked
+                if (limitedBroadcast != limitedSwitch.isChecked) {
+                    limitedBroadcast = limitedSwitch.isChecked
+                    if (sendSwitch.isChecked) updateTarget()
+                }
                 autoStop = autoStopSwitch.isChecked
                 monitor.showOwnPackets = showOwnSwitch.isChecked
                 runInBackground = backgroundSwitch.isChecked
@@ -1280,6 +1304,8 @@ class MainActivity : Activity() {
             .putString(KEY_MON_UNIVERSE, monitorUniverseEdit.text.toString())
             .putInt(KEY_KEEPALIVE, sender.keepAliveMs)
             .putInt(KEY_MAXRATE, sender.maxRateHz)
+            .putBoolean(KEY_CONTINUOUS, sender.continuous)
+            .putBoolean(KEY_LIMITED_BC, limitedBroadcast)
             .putBoolean(KEY_AUTOSTOP, autoStop)
             .putBoolean(KEY_SHOWOWN, monitor.showOwnPackets)
             .putBoolean(KEY_BACKGROUND, runInBackground)
@@ -1293,6 +1319,8 @@ class MainActivity : Activity() {
         monitorUniverseEdit.setText(prefs.getString(KEY_MON_UNIVERSE, "0"))
         sender.keepAliveMs = prefs.getInt(KEY_KEEPALIVE, ArtNetSender.DEFAULT_KEEP_ALIVE_MS)
         sender.maxRateHz = prefs.getInt(KEY_MAXRATE, ArtNetSender.DEFAULT_MAX_RATE_HZ)
+        sender.continuous = prefs.getBoolean(KEY_CONTINUOUS, true)
+        limitedBroadcast = prefs.getBoolean(KEY_LIMITED_BC, true)
         autoStop = prefs.getBoolean(KEY_AUTOSTOP, true)
         monitor.showOwnPackets = prefs.getBoolean(KEY_SHOWOWN, true)
         runInBackground = prefs.getBoolean(KEY_BACKGROUND, true)
@@ -1335,6 +1363,8 @@ class MainActivity : Activity() {
         private const val KEY_MON_UNIVERSE = "monitor_universe"
         private const val KEY_KEEPALIVE = "keepalive_ms"
         private const val KEY_MAXRATE = "max_rate_hz"
+        private const val KEY_CONTINUOUS = "send_continuous"
+        private const val KEY_LIMITED_BC = "limited_broadcast"
         private const val KEY_AUTOSTOP = "auto_stop"
         private const val KEY_SHOWOWN = "show_own"
         private const val KEY_FORMAT = "format"

@@ -16,8 +16,8 @@ No fixture library, no patching, no MIDI, no setup wizard. No ads, no tracking, 
 **Fader tab – send DMX**
 - **Any universe** – full 15-bit Art-Net port address (0–32767)
 - **Any channels** – as many faders as you like, channels 1–512, values 0–255
-- **Zero network setup** – broadcasts into your current Wi-Fi automatically, or sends to a fixed node IP
-- **Light on the network** – packets only go out when a value changes (up to 44 Hz, adjustable) plus a keep-alive (default 1 s, adjustable), all 512 channels in one packet
+- **Zero network setup** – broadcasts to 255.255.255.255 on your current Wi-Fi (reaches every device on it, any IP range), or to the subnet / a fixed node IP
+- **Steady output like a desk** – full 512-channel frames at 44 Hz (adjustable); a check mode sends only on change plus keep-alive, to go easy on the network
 - **Works offline** – Wi-Fi without internet (stage routers, node hotspots) works even with mobile data switched on
 - **Hotspot mode** – works when your phone itself is the hotspot
 - **Stops by itself** – sending stops when the app leaves the foreground (can be switched off in the settings)
@@ -67,7 +67,7 @@ Requires Android 8.0 or newer.
 3. Set the **channel number** in the first row, add more rows with **+ Channel**.
 4. Switch **Send** on and move the faders.
 
-The line under the IP field shows where the app is sending to, e.g. `192.168.1.255 via wlan0`. Leave the IP field empty for broadcast, or enter a node's IP to send to it directly.
+The line under the IP field shows where the app is sending to, e.g. `255.255.255.255 via wlan0 – 44 packets/s`. Leave the IP field empty for broadcast, or enter a node's IP to send to it directly.
 
 ## Troubleshooting
 
@@ -82,7 +82,7 @@ The line under the IP field shows where the app is sending to, e.g. `192.168.1.2
 
 ## How it works
 
-While *Send* is on, the app sends a full ArtDmx packet (512 channels) via UDP port 6454 whenever a value changes (limited to the max rate) and repeats it at the keep-alive interval. If the same channel appears in several rows, the highest value wins. The socket is bound to your Wi-Fi network explicitly, so packets never try to leave via mobile data.
+While *Send* is on, the app sends a full ArtDmx packet (512 channels) via UDP port 6454 at the max rate (default 44 Hz). In check mode (settings) it only sends when a value changes and repeats it at the keep-alive interval. If the same channel appears in several rows, the highest value wins. The socket is bound to your Wi-Fi network explicitly, so packets never try to leave via mobile data.
 
 Plain Android framework and Kotlin only. No third-party libraries, no Google services, no internet access beyond your local network.
 

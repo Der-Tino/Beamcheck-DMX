@@ -26,11 +26,11 @@
     <string name="monitor_waiting">Listening on port 6454 – no data for universe %1$d yet</string>
     <string name="monitor_status">Universe %1$d: %2$d packets/s, last %3$s ago</string>
     <string name="monitor_no_net">No Wi-Fi / local network found</string>
-    <string name="sent_status">Sending to %1$s via %2$s – %3$d packets sent</string>
+    <string name="sent_status">Sending to %1$s via %2$s – %3$d packets/s</string>
     <string name="set_keepalive">Keep-alive interval (ms, 100–4000)</string>
-    <string name="set_keepalive_hint">Unchanged data is repeated this often so nodes don\'t fall into failsafe.</string>
+    <string name="set_keepalive_hint">Check mode only: unchanged data is repeated this often so nodes don\'t fall into failsafe.</string>
     <string name="set_maxrate">Max. DMX rate (Hz, 1–44)</string>
-    <string name="set_maxrate_hint">Highest packet rate while you move faders.</string>
+    <string name="set_maxrate_hint">Packet rate (continuous) or highest rate while values change (check mode).</string>
     <string name="set_autostop">Stop sending when the app leaves the foreground</string>
     <string name="set_showown">Show this phone\'s own packets in the monitor</string>
     <string name="ok">OK</string>
@@ -107,4 +107,8 @@
     <string name="strobe_blink_only">No S channel – blinked by the app</string>
     <string name="ch_amber">Amb</string>
     <string name="pads_hint_edit2">Tap a pad, STROBE or BLINDER to program it</string>
+    <string name="set_continuous">Send continuously (like a lighting desk)</string>
+    <string name="set_continuous_hint">On: full frames at the max. rate all the time – what most fixtures and nodes expect. Off (check mode): only on change plus keep-alive, saves bandwidth.</string>
+    <string name="set_limited_bc">Broadcast to 255.255.255.255</string>
+    <string name="set_limited_bc_hint">On: reaches every device on the Wi-Fi/LAN, even with another IP range. Off: only the phone\'s own subnet (e.g. 192.168.178.255). An entered target IP always wins.</string>
 </resources>

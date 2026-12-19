@@ -10,8 +10,9 @@ import java.net.InetAddress
 /**
  * Sends one Art-Net universe (ArtDmx, 512 channels, plain 8-bit DMX) on a background thread.
  *
- * Bandwidth-friendly: a packet goes out only when a value changed (limited to [maxRateHz])
- * plus a keep-alive packet every [keepAliveMs] so nodes don't fall into their failsafe.
+ * Two modes: [continuous] (default) sends a full frame at a steady [maxRateHz], like a
+ * lighting desk. Otherwise ("check mode") a packet goes out only when a value changed
+ * (limited to [maxRateHz]) plus a keep-alive packet every [keepAliveMs].
  * All 512 channels always travel together in one packet.
  */
 class ArtNetSender {
@@ -35,12 +36,26 @@ class ArtNetSender {
     @Volatile var keepAliveMs: Int = DEFAULT_KEEP_ALIVE_MS
         set(value) { field = value.coerceIn(MIN_KEEP_ALIVE_MS, MAX_KEEP_ALIVE_MS); wake(dirty = false) }
 
+    /** Steady refresh at [maxRateHz] (true) or only on change + keep-alive (false). */
+    @Volatile var continuous: Boolean = true
+        set(value) { field = value; wake(dirty = false) }
+
     /** Called from the sender thread. fatal = sending has stopped. */
     var onError: ((message: String, fatal: Boolean) -> Unit)? = null
 
     /** Packets sent since start (for the status line). */
     @Volatile var packetsSent: Long = 0
         private set
+
+    /** Packets per second, measured over the last second. */
+    val packetsPerSecond: Int
+        get() = synchronized(rateLock) {
+            val now = SystemClock.elapsedRealtime()
+            while (sentTimes.isNotEmpty() && now - sentTimes.first() > 1000) sentTimes.removeFirst()
+            sentTimes.size
+        }
+    private val rateLock = Any()
+    private val sentTimes = ArrayDeque<Long>()
 
     private val dmx = ByteArray(DMX_CHANNELS)
     private val lock = Object()
@@ -101,9 +116,10 @@ class ArtNetSender {
                         val now = SystemClock.elapsedRealtime()
                         val minGap = 1000L / maxRateHz
                         val changeDue = dirty && now - lastSentAt >= minGap
-                        val keepAliveDue = now - lastSentAt >= keepAliveMs
+                        val idle = if (continuous) minGap else keepAliveMs.toLong()
+                        val keepAliveDue = now - lastSentAt >= idle
                         if (changeDue || keepAliveDue) break
-                        val waitMs = if (dirty) lastSentAt + minGap - now else lastSentAt + keepAliveMs - now
+                        val waitMs = if (dirty) lastSentAt + minGap - now else lastSentAt + idle - now
                         lock.wait(waitMs.coerceAtLeast(1))
                     }
                     dirty = false
@@ -128,6 +144,10 @@ class ArtNetSender {
                     try {
                         socket!!.send(DatagramPacket(packet, packet.size, dest, ARTNET_PORT))
                         packetsSent++
+                        synchronized(rateLock) {
+                            sentTimes.addLast(lastSentAt)
+                            while (sentTimes.size > 64) sentTimes.removeFirst()
+                        }
                     } catch (e: IOException) {
                         // Short Wi-Fi hiccups must not stop the sender; warn at most every 5 s.
                         if (lastSentAt - lastWarningAt > 5_000) {
