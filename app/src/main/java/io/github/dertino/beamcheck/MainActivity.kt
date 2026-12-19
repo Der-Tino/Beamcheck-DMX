@@ -329,6 +329,7 @@ class MainActivity : Activity() {
         sender.stop()
         monitor.stop()
         releaseMulticastLock()
+        wifiLock?.let { if (it.isHeld) it.release() }
         super.onDestroy()
     }
 
@@ -502,6 +503,29 @@ class MainActivity : Activity() {
         val on = sendSwitch.isChecked || (listenSwitch.isChecked && (currentTab == TAB_MONITOR || currentTab == TAB_SCOPE))
         if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        updateWifiLock()
+    }
+
+    private var wifiLock: WifiManager.WifiLock? = null
+
+    /**
+     * Wi-Fi power save: the phone then only wakes up every beacon (~100 ms) and gets broadcasts
+     * in batches – Art-Net arrives at ~10 instead of 40 packets/s and goes out unevenly.
+     * While sending or listening, Wi-Fi stays fully awake (low-latency mode from Android 10).
+     */
+    private fun updateWifiLock() {
+        val want = sendSwitch.isChecked || listenSwitch.isChecked
+        if (want && wifiLock?.isHeld != true) {
+            val wifi = applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager ?: return
+            @Suppress("DEPRECATION")
+            val mode = if (android.os.Build.VERSION.SDK_INT >= 29) WifiManager.WIFI_MODE_FULL_LOW_LATENCY else WifiManager.WIFI_MODE_FULL_HIGH_PERF
+            wifiLock = try {
+                wifi.createWifiLock(mode, "tinodmx-artnet").apply { setReferenceCounted(false); acquire() }
+            } catch (_: Exception) { null }
+        } else if (!want) {
+            wifiLock?.let { if (it.isHeld) it.release() }
+            wifiLock = null
+        }
     }
 
     // --- Tinotronix source ----------------------------------------------------

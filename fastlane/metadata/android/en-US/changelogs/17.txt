@@ -1,0 +1,1 @@
+Full Art-Net rate over Wi-Fi: while sending or listening, Wi-Fi power save is switched off (low-latency mode). Before, phones often received only ~10 of 40 broadcast packets per second.
