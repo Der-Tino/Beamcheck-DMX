@@ -125,9 +125,9 @@
     <string name="send_nothing">nothing</string>
     <string name="set_sec_output">OUTPUT</string>
     <string name="set_sec_fader">FADER</string>
-    <string name="set_sec_monitor">RECEIVING (MONITOR & TINOTRONIX)</string>
-    <string name="set_sec_data">DATA & SHARING</string>
-    <string name="set_sec_about">ABOUT & SUPPORT</string>
+    <string name="set_sec_monitor">RECEIVING (MONITOR &amp; TINOTRONIX)</string>
+    <string name="set_sec_data">DATA &amp; SHARING</string>
+    <string name="set_sec_about">ABOUT &amp; SUPPORT</string>
     <string name="set_autostop_hint">Applies to fader and monitor – in the Show tab output always keeps running.</string>
     <string name="set_fader_hold">Hold faders (keep sending in other tabs)</string>
     <string name="set_fader_hold_hint">Off = test mode: the faders send only while the Fader tab is open. Next to “Send” at the top you always see who is sending.</string>
@@ -141,5 +141,5 @@
     <string name="about_text">TinoDMX %1$s – free light controller and DMX test tool over Art-Net. Open source (GPLv3), no ads, no tracking. Fixture library: QLC+ (Apache 2.0).</string>
     <string name="donate">♥ Support (GitHub Sponsors)</string>
     <string name="donate_hint">TinoDMX is and stays free. If it helps you, a donation is very welcome.</string>
-    <string name="source_code">Source code & bug reports (GitHub)</string>
+    <string name="source_code">Source code &amp; bug reports (GitHub)</string>
 </resources>

@@ -124,9 +124,9 @@
     <string name="send_nothing">nichts</string>
     <string name="set_sec_output">AUSGABE</string>
     <string name="set_sec_fader">FADER</string>
-    <string name="set_sec_monitor">EMPFANG (MONITOR & TINOTRONIX)</string>
-    <string name="set_sec_data">DATEN & TEILEN</string>
-    <string name="set_sec_about">ÜBER & UNTERSTÜTZEN</string>
+    <string name="set_sec_monitor">EMPFANG (MONITOR &amp; TINOTRONIX)</string>
+    <string name="set_sec_data">DATEN &amp; TEILEN</string>
+    <string name="set_sec_about">ÜBER &amp; UNTERSTÜTZEN</string>
     <string name="set_autostop_hint">Gilt für Fader und Monitor – im Show-Tab läuft die Ausgabe immer weiter.</string>
     <string name="set_fader_hold">Fader halten (senden auch in anderen Tabs)</string>
     <string name="set_fader_hold_hint">Aus = Test-Modus: Die Fader senden nur, solange der Fader-Tab offen ist. Oben neben „Senden“ steht immer, wer gerade sendet.</string>
@@ -140,5 +140,5 @@
     <string name="about_text">TinoDMX %1$s – freies Lichtpult und DMX-Testwerkzeug über Art-Net. Open Source (GPLv3), ohne Werbung, ohne Tracking. Fixture-Bibliothek: QLC+ (Apache 2.0).</string>
     <string name="donate">♥ Unterstützen (GitHub Sponsors)</string>
     <string name="donate_hint">TinoDMX ist und bleibt kostenlos. Wenn es dir hilft, freue ich mich über eine Spende.</string>
-    <string name="source_code">Quellcode & Fehler melden (GitHub)</string>
+    <string name="source_code">Quellcode &amp; Fehler melden (GitHub)</string>
 </resources>
