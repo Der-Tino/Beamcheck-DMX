@@ -117,4 +117,29 @@
     <string name="monitor_stale">Universe %1$d: no signal since %2$s – showing the last values</string>
     <string name="universe_short">Universe</string>
     <string name="columns">Columns</string>
+    <string name="fader_mode_test">Test</string>
+    <string name="fader_mode_hold">Hold</string>
+    <string name="fader_info_test">Test: the faders send only while this tab is open.</string>
+    <string name="fader_info_hold">Hold: the faders keep sending in other tabs too, until you switch “Send” off.</string>
+    <string name="send_off">off</string>
+    <string name="send_nothing">nothing</string>
+    <string name="set_sec_output">OUTPUT</string>
+    <string name="set_sec_fader">FADER</string>
+    <string name="set_sec_monitor">RECEIVING (MONITOR & TINOTRONIX)</string>
+    <string name="set_sec_data">DATA & SHARING</string>
+    <string name="set_sec_about">ABOUT & SUPPORT</string>
+    <string name="set_autostop_hint">Applies to fader and monitor – in the Show tab output always keeps running.</string>
+    <string name="set_fader_hold">Hold faders (keep sending in other tabs)</string>
+    <string name="set_fader_hold_hint">Off = test mode: the faders send only while the Fader tab is open. Next to “Send” at the top you always see who is sending.</string>
+    <string name="set_data_hint">Patches, own fixtures, scenes, lamps and presets in one ZIP file. Patches and fixtures use the DMX Bridge plugin\'s format and can go straight into its folder.</string>
+    <string name="backup_share">Share everything … (WhatsApp, mail, Drive)</string>
+    <string name="backup_share_short">Share …</string>
+    <string name="backup_save">Save as a file … (e.g. Downloads)</string>
+    <string name="backup_import">Import … (backup, plugin folder, QLC+)</string>
+    <string name="backup_saved">Saved</string>
+    <string name="backup_fader_merged">Fader: %1$d presets and %2$d lamps added</string>
+    <string name="about_text">TinoDMX %1$s – free light controller and DMX test tool over Art-Net. Open source (GPLv3), no ads, no tracking. Fixture library: QLC+ (Apache 2.0).</string>
+    <string name="donate">♥ Support (GitHub Sponsors)</string>
+    <string name="donate_hint">TinoDMX is and stays free. If it helps you, a donation is very welcome.</string>
+    <string name="source_code">Source code & bug reports (GitHub)</string>
 </resources>

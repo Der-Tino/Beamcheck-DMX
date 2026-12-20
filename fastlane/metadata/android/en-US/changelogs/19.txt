@@ -1,0 +1,5 @@
+See at a glance what is sending: next to the Send switch the app shows "● Show · Fader" and the packet rate.
+Fader modes: Test (sends only while the Fader tab is open) or Hold (keeps sending everywhere).
+New settings page (gear): output, fader, receiving, data & sharing, about & support.
+Share everything (patches, fixtures, scenes, lamps, presets) as one ZIP via WhatsApp, mail, Drive – or save it to Downloads; import restores it. Patches and fixtures use the DMX Bridge plugin's format.
+Support button (GitHub Sponsors).

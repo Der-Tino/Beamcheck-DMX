@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.Bundle
 import android.content.Intent
 import android.net.Uri
+import io.github.dertino.beamcheck.show.Backup
 import io.github.dertino.beamcheck.show.ConfigStore
 import io.github.dertino.beamcheck.show.Importer
 import io.github.dertino.beamcheck.show.LoadedShow
@@ -166,7 +167,11 @@ class MainActivity : Activity() {
         tabMonitor.setOnClickListener { showTab(TAB_MONITOR) }
         tabScope.setOnClickListener { showTab(TAB_SCOPE) }
         setupShow()
-        findViewById<Button>(R.id.settingsButton).setOnClickListener { showSettings() }
+        findViewById<Button>(R.id.settingsButton).setOnClickListener {
+            if (currentTab == TAB_SETTINGS) showTab(previousTab) else { buildSettings(); showTab(TAB_SETTINGS) }
+        }
+        findViewById<Button>(R.id.faderModeTest).setOnClickListener { setFaderHold(false) }
+        findViewById<Button>(R.id.faderModeHold).setOnClickListener { setFaderHold(true) }
 
         // --- fader page ---
         universeEdit.addTextChangedListener(watcher { sender.universe = parseUniverse(universeEdit) })
@@ -395,6 +400,18 @@ class MainActivity : Activity() {
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_SAVE && resultCode == RESULT_OK) {
+            val uri = data?.data ?: return
+            val bytes = pendingSave ?: return
+            try {
+                contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                Toast.makeText(this, R.string.backup_saved, Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                Toast.makeText(this, e.message ?: e.toString(), Toast.LENGTH_LONG).show()
+            }
+            pendingSave = null
+            return
+        }
         if (requestCode != REQ_IMPORT || resultCode != RESULT_OK || data == null) return
         val uris = ArrayList<Uri>()
         data.clipData?.let { c -> for (k in 0 until c.itemCount) uris.add(c.getItemAt(k).uri) }
@@ -429,16 +446,19 @@ class MainActivity : Activity() {
         Thread {
             val lines = ArrayList<String>()
             var patch: String? = null
+            var fader: String? = null
             for (u in uris) {
                 try {
                     val r = importer.import(u)
                     lines.addAll(r.lines)
                     r.patch?.let { patch = it }
+                    r.faderJson?.let { fader = it }
                 } catch (e: Exception) {
                     lines.add("⚠ " + (e.message ?: e.toString()))
                 }
             }
             runOnUiThread {
+                fader?.let { lines.add(mergeFader(it)) }
                 AlertDialog.Builder(this).setTitle(getString(R.string.import_done))
                     .setMessage(lines.joinToString("\n"))
                     .setPositiveButton(android.R.string.ok, null).show()
@@ -466,8 +486,11 @@ class MainActivity : Activity() {
     private var previousTab = TAB_FADER
 
     private fun showTab(tab: Int) {
-        if (tab != currentTab && currentTab != TAB_SCOPE) previousTab = currentTab
+        if (tab != currentTab && currentTab != TAB_SCOPE && currentTab != TAB_SETTINGS) previousTab = currentTab
         currentTab = tab
+        findViewById<View>(R.id.settingsPage).visibility = if (tab == TAB_SETTINGS) View.VISIBLE else View.GONE
+        findViewById<View>(R.id.settingsButton).alpha = if (tab == TAB_SETTINGS) 1f else 0.6f
+        applyFaderMode()
         // the scope gets the whole screen: no tab bar (EXIT or the back gesture lead out)
         val bar = if (tab == TAB_SCOPE) View.GONE else View.VISIBLE
         findViewById<View>(R.id.tabBar).visibility = bar
@@ -749,6 +772,7 @@ class MainActivity : Activity() {
 
     private fun updateStatus() {
         checkNetwork()
+        updateSendInfo()
         if (sendSwitch.isChecked) {
             val t = sender.target?.hostAddress ?: "–"
             targetText.text = getString(R.string.sent_status, t, localNet?.name ?: "–", sender.packetsPerSecond)
@@ -848,6 +872,198 @@ class MainActivity : Activity() {
 
     // --- Settings ------------------------------------------------------------
 
+    // --- What is sending: fader test/hold, indicator in the tab bar ---------------
+
+    private var faderHold = false
+
+    private fun setFaderHold(on: Boolean) {
+        faderHold = on
+        prefs.edit().putBoolean(KEY_FADER_HOLD, on).apply()
+        applyFaderMode()
+    }
+
+    /** Test: the fader frame only goes out while the Fader tab is open. */
+    private fun applyFaderMode() {
+        sender.baseEnabled = faderHold || currentTab == TAB_FADER
+        val test = findViewById<Button>(R.id.faderModeTest) ?: return
+        val hold = findViewById<Button>(R.id.faderModeHold)
+        test.alpha = if (faderHold) 0.45f else 1f
+        hold.alpha = if (faderHold) 1f else 0.45f
+        test.setTextColor(if (faderHold) 0xFFFFFFFF.toInt() else 0xFFFFB300.toInt())
+        hold.setTextColor(if (faderHold) 0xFFFFB300.toInt() else 0xFFFFFFFF.toInt())
+        findViewById<TextView>(R.id.faderModeInfo).setText(if (faderHold) R.string.fader_info_hold else R.string.fader_info_test)
+        updateSendInfo()
+    }
+
+    private var lastSendInfo = ""
+
+    /** "● Show · Fader": who is on the wire right now. */
+    private fun updateSendInfo() {
+        val tv = findViewById<TextView>(R.id.sendInfo) ?: return
+        val txt = if (!sendSwitch.isChecked) "○ " + getString(R.string.send_off) else {
+            val parts = ArrayList<String>()
+            if (showEngine.show?.fixtures?.isNotEmpty() == true) parts.add("Show")
+            if (sender.baseEnabled && (lamps.isNotEmpty() || rows.any { it.seek.progress > 0 })) parts.add("Fader")
+            "● " + (if (parts.isEmpty()) getString(R.string.send_nothing) else parts.joinToString(" · ")) + "\n" + "${sender.packetsPerSecond}/s"
+        }
+        if (txt != lastSendInfo) {
+            lastSendInfo = txt
+            tv.text = txt
+            tv.setTextColor(if (sendSwitch.isChecked) 0xFFFFB300.toInt() else 0xFF888888.toInt())
+        }
+    }
+
+    // --- Backup / share ----------------------------------------------------------
+
+    private var pendingSave: ByteArray? = null
+
+    private fun faderJson(): String = JSONObject().apply {
+        put("universe", universeEdit.text.toString())
+        put("rows", rows.joinToString(",") { "${it.channelEdit.text}:${it.seek.progress}" })
+        put("lamps", Lamp.listToJson(lamps))
+        put("presets", loadPresetList())
+    }.toString()
+
+    /** Adds presets and lamps from a backup (presets with the same name are kept twice, renamed). */
+    private fun mergeFader(json: String): String {
+        return try {
+            val o = JSONObject(json)
+            val have = loadPresetList()
+            val names = (0 until have.length()).map { have.getJSONObject(it).optString("name") }.toMutableSet()
+            var added = 0
+            o.optJSONArray("presets")?.let { a ->
+                for (i in 0 until a.length()) {
+                    val p = a.getJSONObject(i)
+                    var n = p.optString("name"); var k = 2
+                    while (n in names) { n = "${p.optString("name")} ($k)"; k++ }
+                    p.put("name", n); names.add(n); have.put(p); added++
+                }
+            }
+            prefs.edit().putString(KEY_PRESETS, have.toString()).apply()
+            var lampsAdded = 0
+            o.optJSONArray("lamps")?.let { a ->
+                val incoming = Lamp.listFromJson(a.toString())
+                for (l in incoming) if (lamps.none { it.address == l.address && it.name == l.name }) { lamps.add(l); lampsAdded++ }
+            }
+            if (lampsAdded > 0) { saveLamps(); renderLamps(); pushDmx() }
+            getString(R.string.backup_fader_merged, added, lampsAdded)
+        } catch (e: Exception) { "⚠ fader: ${e.message}" }
+    }
+
+    private fun backupName() = "TinoDMX-" + java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date()) + ".zip"
+
+    /** Share via WhatsApp, mail, Drive … */
+    private fun shareBackup() {
+        showPanel.save()
+        val fj = faderJson()
+        Thread {
+            val bytes = try { Backup.build(this, config, fj) } catch (e: Exception) { null }
+            runOnUiThread {
+                if (bytes == null) return@runOnUiThread
+                val uri = Backup.shareFile(this, bytes, backupName())
+                val send = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/zip"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, backupName())
+                    clipData = android.content.ClipData.newRawUri(backupName(), uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                startActivity(Intent.createChooser(send, getString(R.string.backup_share)))
+            }
+        }.start()
+    }
+
+    /** Save into Downloads (or anywhere) with Android's file dialog. */
+    private fun saveBackup() {
+        showPanel.save()
+        val fj = faderJson()
+        Thread {
+            val bytes = try { Backup.build(this, config, fj) } catch (e: Exception) { null }
+            runOnUiThread {
+                pendingSave = bytes ?: return@runOnUiThread
+                val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                    addCategory(Intent.CATEGORY_OPENABLE)
+                    type = "application/zip"
+                    putExtra(Intent.EXTRA_TITLE, backupName())
+                }
+                @Suppress("DEPRECATION")
+                startActivityForResult(i, REQ_SAVE)
+            }
+        }.start()
+    }
+
+    // --- Settings page -------------------------------------------------------------
+
+    private fun buildSettings() {
+        val page = findViewById<android.widget.ScrollView>(R.id.settingsPage)
+        page.removeAllViews()
+        val pad = dp(16)
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(pad, pad / 2, pad, pad * 2) }
+        page.addView(box)
+        fun section(res: Int) = box.addView(TextView(this).apply {
+            setText(res); textSize = 13f; setTextColor(0xFFFFB300.toInt()); setPadding(0, pad, 0, dp(4))
+        })
+        fun hint(res: Int) = box.addView(TextView(this).apply { setText(res); alpha = 0.6f; textSize = 12f; setPadding(0, 0, 0, dp(6)) })
+        fun switch(res: Int, value: Boolean, onChange: (Boolean) -> Unit) = box.addView(Switch(this).apply {
+            setText(res); isChecked = value; textSize = 15f; setPadding(0, dp(6), 0, dp(2))
+            setOnCheckedChangeListener { _, c -> onChange(c); saveState() }
+        })
+        fun number(res: Int, value: Int, range: IntRange, onChange: (Int) -> Unit) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            row.addView(TextView(this).apply { setText(res); textSize = 15f }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.addView(EditText(this).apply {
+                inputType = InputType.TYPE_CLASS_NUMBER; setText(value.toString()); minWidth = dp(80); gravity = Gravity.END
+                addTextChangedListener(watcher { text.toString().toIntOrNull()?.takeIf { it in range }?.let { onChange(it); saveState() } })
+            })
+            box.addView(row)
+        }
+        fun button(res: Int, onClick: () -> Unit) = box.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+            setText(res); isAllCaps = false; gravity = Gravity.START or Gravity.CENTER_VERTICAL; textSize = 15f
+            setOnClickListener { onClick() }
+        })
+
+        section(R.string.set_sec_output)
+        switch(R.string.set_continuous, sender.continuous) { sender.continuous = it }
+        hint(R.string.set_continuous_hint)
+        number(R.string.set_maxrate, sender.maxRateHz, 1..44) { sender.maxRateHz = it }
+        hint(R.string.set_maxrate_hint)
+        number(R.string.set_keepalive, sender.keepAliveMs, 100..4000) { sender.keepAliveMs = it }
+        hint(R.string.set_keepalive_hint)
+        switch(R.string.set_limited_bc, limitedBroadcast) { limitedBroadcast = it; if (sendSwitch.isChecked) updateTarget() }
+        hint(R.string.set_limited_bc_hint)
+        switch(R.string.set_autostop, autoStop) { autoStop = it }
+        hint(R.string.set_autostop_hint)
+
+        section(R.string.set_sec_fader)
+        switch(R.string.set_fader_hold, faderHold) { setFaderHold(it) }
+        hint(R.string.set_fader_hold_hint)
+
+        section(R.string.set_sec_monitor)
+        switch(R.string.set_showown, monitor.showOwnPackets) { monitor.showOwnPackets = it; if (!it) monitor.clear() }
+        switch(R.string.set_background, runInBackground) { runInBackground = it }
+        hint(R.string.set_background_hint)
+
+        section(R.string.set_sec_data)
+        hint(R.string.set_data_hint)
+        button(R.string.backup_share) { shareBackup() }
+        button(R.string.backup_save) { saveBackup() }
+        button(R.string.backup_import) { pickImport() }
+
+        section(R.string.set_sec_about)
+        box.addView(TextView(this).apply {
+            text = getString(R.string.about_text, packageManager.getPackageInfo(packageName, 0).versionName)
+            textSize = 13f; alpha = 0.8f
+        })
+        button(R.string.donate) { openUrl(DONATE_URL) }
+        hint(R.string.donate_hint)
+        button(R.string.source_code) { openUrl(REPO_URL) }
+    }
+
+    private fun openUrl(url: String) {
+        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+    }
+
+    @Suppress("unused")
     private fun showSettings() {
         val pad = (16 * resources.displayMetrics.density).toInt()
         val box = LinearLayout(this).apply {
@@ -1098,6 +1314,7 @@ class MainActivity : Activity() {
             .setTitle(R.string.presets)
             .setView(android.widget.ScrollView(this).apply { addView(box) })
             .setPositiveButton(R.string.preset_save) { _, _ -> askPresetName() }
+            .setNeutralButton(R.string.backup_share_short) { _, _ -> shareBackup() }
             .setNegativeButton(R.string.cancel, null)
             .show()
     }
@@ -1187,6 +1404,7 @@ class MainActivity : Activity() {
         autoStop = prefs.getBoolean(KEY_AUTOSTOP, true)
         monitor.showOwnPackets = prefs.getBoolean(KEY_SHOWOWN, true)
         runInBackground = prefs.getBoolean(KEY_BACKGROUND, true)
+        faderHold = prefs.getBoolean(KEY_FADER_HOLD, false)
         lamps.addAll(Lamp.listFromJson(prefs.getString(KEY_LAMPS, null)))
         renderLamps()
         scopeKey = prefs.getString(KEY_SCOPE_SRC, null)
@@ -1208,7 +1426,7 @@ class MainActivity : Activity() {
         setFormat(DmxGridView.Format.values()[fmt])
         // older versions stored only "monitor tab yes/no"
         val tab = if (prefs.contains(KEY_TAB)) prefs.getInt(KEY_TAB, TAB_SHOW) else TAB_SHOW
-        showTab(if (tab == TAB_PADS) TAB_SHOW else tab.coerceIn(TAB_FADER, TAB_PATCH))
+        showTab(if (tab == TAB_PADS || tab == TAB_SETTINGS) TAB_SHOW else tab.coerceIn(TAB_FADER, TAB_PATCH))
     }
 
     private fun watcher(onChange: () -> Unit) = object : TextWatcher {
@@ -1241,6 +1459,11 @@ class MainActivity : Activity() {
         private const val TAB_SCOPE = 2
         private const val TAB_PADS = 3   // removed; old saved tab → Show
         private const val TAB_SHOW = 4
+        private const val TAB_SETTINGS = 6
+        private const val REQ_SAVE = 42
+        private const val KEY_FADER_HOLD = "fader_hold"
+        const val DONATE_URL = "https://github.com/sponsors/Der-Tino"
+        const val REPO_URL = "https://github.com/Der-Tino/Beamcheck-DMX"
         private const val STALE_MS = 3000L
         private const val KEY_COLUMNS = "monitor_columns"
         private const val TAB_PATCH = 5

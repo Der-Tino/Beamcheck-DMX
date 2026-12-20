@@ -38,5 +38,12 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- hands the backup ZIP to WhatsApp, mail, Drive … -->
+        <provider
+            android:name=".show.ShareProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

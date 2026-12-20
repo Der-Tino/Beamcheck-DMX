@@ -47,6 +47,10 @@ class ArtNetSender {
     @Volatile var provider: (() -> Map<Int, ByteArray>)? = null
         set(value) { field = value; wake(dirty = true) }
 
+    /** false: the fader frame stays out (fader in test mode while another tab is open). */
+    @Volatile var baseEnabled: Boolean = true
+        set(value) { field = value; wake(dirty = true) }
+
     /** Own destination per universe (key present, value null = universe off); others go to [target]. */
     @Volatile var routes: Map<Int, InetAddress?> = emptyMap()
 
@@ -154,11 +158,13 @@ class ArtNetSender {
                 provider?.let { p ->
                     try { p().forEach { (u, f) -> frames[u] = f.copyOf() } } catch (_: Exception) {}
                 }
-                val base = synchronized(lock) { dmx.copyOf() }
-                val bu = universe
-                val merged = frames[bu]
-                if (merged == null) frames[bu] = base
-                else for (i in 0 until DMX_CHANNELS) if ((base[i].toInt() and 0xFF) > (merged[i].toInt() and 0xFF)) merged[i] = base[i]
+                if (baseEnabled) {
+                    val base = synchronized(lock) { dmx.copyOf() }
+                    val bu = universe
+                    val merged = frames[bu]
+                    if (merged == null) frames[bu] = base
+                    else for (i in 0 until DMX_CHANNELS) if ((base[i].toInt() and 0xFF) > (merged[i].toInt() and 0xFF)) merged[i] = base[i]
+                }
 
                 val fallback = target
                 val rts = routes

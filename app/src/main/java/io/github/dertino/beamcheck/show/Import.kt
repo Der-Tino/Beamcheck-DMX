@@ -16,7 +16,7 @@ import java.util.zip.ZipInputStream
  */
 class Importer(private val ctx: Context, private val store: ConfigStore) {
 
-    class Result(val lines: MutableList<String> = ArrayList(), var patch: String? = null)
+    class Result(val lines: MutableList<String> = ArrayList(), var patch: String? = null, var faderJson: String? = null)
 
     fun displayName(uri: Uri): String {
         try {
@@ -100,53 +100,99 @@ class Importer(private val ctx: Context, private val store: ConfigStore) {
         return name
     }
 
-    /** A zipped DMX-Bridge config folder (with or without the top folder). */
+    /**
+     * A zipped DMX-Bridge config folder (with or without the top folder) or a TinoDMX backup
+     * (the same plus tinodmx/…). Patch names are kept where possible, so scenes stay with them.
+     */
     private fun importZip(stem: String, bytes: ByteArray, r: Result) {
-        var fixtures = 0
+        val entries = ArrayList<Pair<String, ByteArray>>()
         ZipInputStream(bytes.inputStream()).use { z ->
             while (true) {
                 val e = z.nextEntry ?: break
                 if (e.isDirectory) continue
                 val path = e.name.replace('\\', '/')
                 if (path.split('/').any { it == ".." }) continue
-                val data = z.readBytes()
-                val segs = path.split('/')
-                val fi = segs.indexOf("fixtures")
-                val pi = segs.indexOf("patches")
-                val file = segs.last()
-                when {
-                    fi >= 0 && fi < segs.size - 1 -> {
-                        val ext = file.substringAfterLast('.', "").lowercase()
-                        if (ext !in listOf("fixture", "txt", "qxf")) continue
-                        val rel = segs.subList(fi + 1, segs.size).joinToString("/")
-                        val target = File(store.fixturesDir, rel)
-                        if (!target.canonicalPath.startsWith(store.fixturesDir.canonicalPath)) continue
-                        target.parentFile?.mkdirs()
-                        // old plugin versions used .txt for fixtures
-                        val out = if (ext == "txt") File(target.parentFile, target.nameWithoutExtension + ".fixture") else target
-                        out.writeBytes(data)
-                        fixtures++
-                    }
-                    pi >= 0 && (file.endsWith(".${PatchFile.EXT}") || file.endsWith(".txt")) ->
-                        r.patch = importPatchText(file.substringBeforeLast('.'), String(data, Charsets.UTF_8), r)
-                    file == "patch.${PatchFile.EXT}" || file == "patch.txt" ->
-                        r.patch = importPatchText(stem, String(data, Charsets.UTF_8), r)
-                    file == "config.txt" -> {
-                        val outs = ConfigStore.parseOutputs(String(data, Charsets.UTF_8))
-                        if (outs.isNotEmpty()) {
-                            store.writeOutputs(store.readOutputs() + outs)
-                            r.lines.add(msg("${outs.size} Ausgänge übernommen", "${outs.size} outputs added"))
-                            if (outs.values.any { !it.startsWith("artnet") && it != "off" })
-                                r.lines.add(msg("USB-Ausgänge gehen auf Android nicht – diese Universen gehen per Art-Net raus.",
-                                    "USB outputs don't work on Android – those universes go out via Art-Net."))
-                        }
+                entries.add(path to z.readBytes())
+            }
+        }
+        val patchMap = HashMap<String, String>()   // name in the zip ("" = default) → name here
+        var fixtures = 0
+        var shows = 0
+        for ((path, data) in entries) {
+            val segs = path.split('/')
+            val file = segs.last()
+            val fi = segs.indexOf("fixtures")
+            val pi = segs.indexOf("patches")
+            when {
+                segs.contains("tinodmx") -> {}
+                fi >= 0 && fi < segs.size - 1 -> {
+                    val ext = file.substringAfterLast('.', "").lowercase()
+                    if (ext !in listOf("fixture", "txt", "qxf")) continue
+                    val rel = segs.subList(fi + 1, segs.size).joinToString("/")
+                    val target = File(store.fixturesDir, rel)
+                    if (!target.canonicalPath.startsWith(store.fixturesDir.canonicalPath)) continue
+                    target.parentFile?.mkdirs()
+                    // old plugin versions used .txt for fixtures
+                    val out = if (ext == "txt") File(target.parentFile, target.nameWithoutExtension + ".fixture") else target
+                    out.writeBytes(data)
+                    fixtures++
+                }
+                pi >= 0 && (file.endsWith(".${PatchFile.EXT}") || file.endsWith(".txt")) -> {
+                    val orig = file.substringBeforeLast('.')
+                    val name = keepPatch(orig, String(data, Charsets.UTF_8), r)
+                    patchMap[orig] = name; r.patch = name
+                }
+                file == "patch.${PatchFile.EXT}" || file == "patch.txt" -> {
+                    val text = String(data, Charsets.UTF_8)
+                    // default patch: into ours if that is still empty, else under the zip's name
+                    val name = if (store.readPatch("").entries.isEmpty()) {
+                        store.writePatch("", PatchFile.parse(text))
+                        r.lines.add(msg("Standard-Patch übernommen", "Default patch taken over")); ""
+                    } else importPatchText(stem, text, r)
+                    patchMap[""] = name; r.patch = name
+                }
+                file == "config.txt" || file == "outputs.txt" -> {
+                    val outs = ConfigStore.parseOutputs(String(data, Charsets.UTF_8))
+                    if (outs.isNotEmpty()) {
+                        store.writeOutputs(store.readOutputs() + outs)
+                        r.lines.add(msg("${outs.size} Ausgänge übernommen", "${outs.size} outputs added"))
+                        if (outs.values.any { !it.startsWith("artnet") && it != "off" })
+                            r.lines.add(msg("USB-Ausgänge gehen auf Android nicht – diese Universen gehen per Art-Net raus.",
+                                "USB outputs don't work on Android – those universes go out via Art-Net."))
                     }
                 }
             }
         }
+        // TinoDMX parts: scenes per patch, fader data
+        val showDir = File(ctx.filesDir, "shows").apply { mkdirs() }
+        for ((path, data) in entries) {
+            val i = path.indexOf(Backup.SHOWS)
+            if (i >= 0 && path.endsWith(".json")) {
+                val orig = path.substring(i + Backup.SHOWS.length).removeSuffix(".json").let { if (it == "_default") "" else it }
+                val name = patchMap[orig] ?: if (orig.isEmpty() || store.patchFile(orig).exists()) orig else null
+                if (name == null) continue
+                File(showDir, name.ifEmpty { "_default" } + ".json").writeBytes(data)
+                shows++
+            } else if (path.endsWith(Backup.FADER_JSON)) {
+                r.faderJson = String(data, Charsets.UTF_8)
+            }
+        }
+        if (shows > 0) r.lines.add(msg("$shows Shows mit Szenen übernommen", "$shows shows with scenes added"))
         if (fixtures > 0) r.lines.add(0, msg("$fixtures eigene Fixtures übernommen", "$fixtures own fixtures added"))
-        if (r.lines.isEmpty()) throw IllegalArgumentException(msg("Im ZIP ist kein DMX-Bridge-Ordner (patch.dmxpatch, patches/, fixtures/)",
+        if (r.lines.isEmpty() && r.faderJson == null) throw IllegalArgumentException(msg("Im ZIP ist kein DMX-Bridge-Ordner (patch.dmxpatch, patches/, fixtures/)",
             "The ZIP holds no DMX Bridge folder (patch.dmxpatch, patches/, fixtures/)"))
+    }
+
+    /** Same name if free or identical, else a free one. */
+    private fun keepPatch(orig: String, text: String, r: Result): String {
+        val clean = store.sanitizePatchName(orig)
+        val f = if (clean.isNotEmpty()) store.patchFile(clean) else null
+        if (f != null && (!f.exists() || PatchFile.parse(f.readText()) == PatchFile.parse(text))) {
+            store.writePatch(clean, PatchFile.parse(text))
+            r.lines.add(msg("Patch „$clean“ übernommen", "Patch “$clean” taken over"))
+            return clean
+        }
+        return importPatchText(orig, text, r)
     }
 
     /** QLC+ project: devices and their universes; fixtures come from the built-in library. */

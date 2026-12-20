@@ -87,6 +87,15 @@
             android:autoSizeMinTextSize="11sp"
             android:autoSizeMaxTextSize="16sp" />
 
+        <TextView
+            android:id="@+id/sendInfo"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:gravity="end"
+            android:maxLines="2"
+            android:textSize="11sp" />
+
         <Switch
             android:id="@+id/sendSwitch"
             android:layout_width="wrap_content"
@@ -148,6 +157,21 @@
                 android:layout_height="0dp"
                 android:layout_weight="1" />
 
+            <!-- test: sends only while this tab is open · hold: keeps sending everywhere -->
+            <Button
+                android:id="@+id/faderModeTest"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="@string/fader_mode_test" />
+
+            <Button
+                android:id="@+id/faderModeHold"
+                style="?android:attr/borderlessButtonStyle"
+                android:layout_width="wrap_content"
+                android:layout_height="40dp"
+                android:text="@string/fader_mode_hold" />
+
         </LinearLayout>
 
         <EditText
@@ -159,6 +183,13 @@
             android:importantForAutofill="no"
             android:inputType="number"
             android:textSize="16sp" />
+
+        <TextView
+            android:id="@+id/faderModeInfo"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:alpha="0.7"
+            android:textSize="12sp" />
 
         <TextView
             android:id="@+id/targetText"
@@ -484,6 +515,14 @@
                 android:layout_height="wrap_content" />
         </ScrollView>
     </LinearLayout>
+
+    <!-- ===================== Settings page (built in code) ===================== -->
+    <ScrollView
+        android:id="@+id/settingsPage"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:visibility="gone" />
 
     <!-- ===================== Show + Patch pages (built in code) ===================== -->
     <FrameLayout

@@ -116,4 +116,29 @@
     <string name="monitor_stale">Universum %1$d: kein Signal seit %2$s – zeigt die letzten Werte</string>
     <string name="universe_short">Universum</string>
     <string name="columns">Spalten</string>
+    <string name="fader_mode_test">Test</string>
+    <string name="fader_mode_hold">Halten</string>
+    <string name="fader_info_test">Test: Die Fader senden nur, solange dieser Tab offen ist.</string>
+    <string name="fader_info_hold">Halten: Die Fader senden weiter, auch in anderen Tabs, bis du „Senden“ ausschaltest.</string>
+    <string name="send_off">aus</string>
+    <string name="send_nothing">nichts</string>
+    <string name="set_sec_output">AUSGABE</string>
+    <string name="set_sec_fader">FADER</string>
+    <string name="set_sec_monitor">EMPFANG (MONITOR & TINOTRONIX)</string>
+    <string name="set_sec_data">DATEN & TEILEN</string>
+    <string name="set_sec_about">ÜBER & UNTERSTÜTZEN</string>
+    <string name="set_autostop_hint">Gilt für Fader und Monitor – im Show-Tab läuft die Ausgabe immer weiter.</string>
+    <string name="set_fader_hold">Fader halten (senden auch in anderen Tabs)</string>
+    <string name="set_fader_hold_hint">Aus = Test-Modus: Die Fader senden nur, solange der Fader-Tab offen ist. Oben neben „Senden“ steht immer, wer gerade sendet.</string>
+    <string name="set_data_hint">Patches, eigene Fixtures, Szenen, Lampen und Presets in einer ZIP-Datei. Patches und Fixtures haben das Format des DMX-Bridge-Plugins und können direkt in dessen Ordner.</string>
+    <string name="backup_share">Alles teilen … (WhatsApp, Mail, Drive)</string>
+    <string name="backup_share_short">Teilen …</string>
+    <string name="backup_save">Als Datei speichern … (z. B. Downloads)</string>
+    <string name="backup_import">Importieren … (Backup, Plugin-Ordner, QLC+)</string>
+    <string name="backup_saved">Gespeichert</string>
+    <string name="backup_fader_merged">Fader: %1$d Presets und %2$d Lampen übernommen</string>
+    <string name="about_text">TinoDMX %1$s – freies Lichtpult und DMX-Testwerkzeug über Art-Net. Open Source (GPLv3), ohne Werbung, ohne Tracking. Fixture-Bibliothek: QLC+ (Apache 2.0).</string>
+    <string name="donate">♥ Unterstützen (GitHub Sponsors)</string>
+    <string name="donate_hint">TinoDMX ist und bleibt kostenlos. Wenn es dir hilft, freue ich mich über eine Spende.</string>
+    <string name="source_code">Quellcode & Fehler melden (GitHub)</string>
 </resources>
