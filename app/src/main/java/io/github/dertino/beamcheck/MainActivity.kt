@@ -1054,7 +1054,11 @@ class MainActivity : Activity() {
             text = getString(R.string.about_text, packageManager.getPackageInfo(packageName, 0).versionName)
             textSize = 13f; alpha = 0.8f
         })
-        button(R.string.donate) { openUrl(DONATE_URL) }
+        button(R.string.donate) {
+            AlertDialog.Builder(this).setTitle(R.string.donate)
+                .setItems(arrayOf("Ko-fi", "GitHub Sponsors")) { _, w -> openUrl(if (w == 0) KOFI_URL else DONATE_URL) }
+                .show()
+        }
         hint(R.string.donate_hint)
         button(R.string.source_code) { openUrl(REPO_URL) }
     }
@@ -1463,6 +1467,7 @@ class MainActivity : Activity() {
         private const val REQ_SAVE = 42
         private const val KEY_FADER_HOLD = "fader_hold"
         const val DONATE_URL = "https://github.com/sponsors/Der-Tino"
+        const val KOFI_URL = "https://ko-fi.com/dertino"
         const val REPO_URL = "https://github.com/Der-Tino/Beamcheck-DMX"
         private const val STALE_MS = 3000L
         private const val KEY_COLUMNS = "monitor_columns"

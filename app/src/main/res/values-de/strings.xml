@@ -138,7 +138,7 @@
     <string name="backup_saved">Gespeichert</string>
     <string name="backup_fader_merged">Fader: %1$d Presets und %2$d Lampen übernommen</string>
     <string name="about_text">TinoDMX %1$s – freies Lichtpult und DMX-Testwerkzeug über Art-Net. Open Source (GPLv3), ohne Werbung, ohne Tracking. Fixture-Bibliothek: QLC+ (Apache 2.0).</string>
-    <string name="donate">♥ Unterstützen (GitHub Sponsors)</string>
+    <string name="donate">♥ Unterstützen (Ko-fi, GitHub Sponsors)</string>
     <string name="donate_hint">TinoDMX ist und bleibt kostenlos. Wenn es dir hilft, freue ich mich über eine Spende.</string>
     <string name="source_code">Quellcode &amp; Fehler melden (GitHub)</string>
 </resources>

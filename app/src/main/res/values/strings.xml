@@ -139,7 +139,7 @@
     <string name="backup_saved">Saved</string>
     <string name="backup_fader_merged">Fader: %1$d presets and %2$d lamps added</string>
     <string name="about_text">TinoDMX %1$s – free light controller and DMX test tool over Art-Net. Open source (GPLv3), no ads, no tracking. Fixture library: QLC+ (Apache 2.0).</string>
-    <string name="donate">♥ Support (GitHub Sponsors)</string>
+    <string name="donate">♥ Support (Ko-fi, GitHub Sponsors)</string>
     <string name="donate_hint">TinoDMX is and stays free. If it helps you, a donation is very welcome.</string>
     <string name="source_code">Source code &amp; bug reports (GitHub)</string>
 </resources>

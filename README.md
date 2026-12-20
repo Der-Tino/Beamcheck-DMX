@@ -129,7 +129,7 @@ Bug reports and pull requests are welcome. Please keep it simple: this app is me
 
 ## Support
 
-TinoDMX is free and stays free. If it helps you, you can support it via [GitHub Sponsors](https://github.com/sponsors/Der-Tino).
+TinoDMX is free and stays free. If it helps you, you can support it via [Ko-fi](https://ko-fi.com/dertino) or [GitHub Sponsors](https://github.com/sponsors/Der-Tino).
 
 ## Credits
 
