@@ -1468,7 +1468,7 @@ class MainActivity : Activity() {
         private const val KEY_FADER_HOLD = "fader_hold"
         const val DONATE_URL = "https://github.com/sponsors/Der-Tino"
         const val KOFI_URL = "https://ko-fi.com/dertino"
-        const val REPO_URL = "https://github.com/Der-Tino/Beamcheck-DMX"
+        const val REPO_URL = "https://github.com/Der-Tino/TinoDMX"
         private const val STALE_MS = 3000L
         private const val KEY_COLUMNS = "monitor_columns"
         private const val TAB_PATCH = 5

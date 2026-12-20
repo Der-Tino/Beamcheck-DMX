@@ -1,6 +1,6 @@
 # TinoDMX
 
-[![Build APK](https://github.com/Der-Tino/Beamcheck-DMX/actions/workflows/build.yml/badge.svg)](https://github.com/Der-Tino/Beamcheck-DMX/actions/workflows/build.yml)
+[![Build APK](https://github.com/Der-Tino/TinoDMX/actions/workflows/build.yml/badge.svg)](https://github.com/Der-Tino/TinoDMX/actions/workflows/build.yml)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
 
 **A live light show controller and DMX test tool for Android – over Art-Net.**
@@ -81,7 +81,7 @@ No ads, no tracking, no account.
 
 ## Install
 
-Download the latest APK from the [Releases](https://github.com/Der-Tino/Beamcheck-DMX/releases) page and open it on your phone. Android will ask you to allow installing apps from this source once.
+Download the latest APK from the [Releases](https://github.com/Der-Tino/TinoDMX/releases) page and open it on your phone. Android will ask you to allow installing apps from this source once.
 
 Requires Android 8.0 or newer.
 
