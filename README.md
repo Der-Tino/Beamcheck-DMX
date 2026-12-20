@@ -29,6 +29,14 @@ No ads, no tracking, no account.
 - Fixtures with a strobe channel strobe by themselves, colour wheels pick the nearest colour, RGBW fixtures use their white LED for white
 - Several universes at once, all at the steady output rate
 
+**Always clear what is sending**
+- One **Send** switch in the tab bar, the same on every page; next to it the app shows who is on the wire (“● Show · Fader”) and the packet rate
+- Fader **Test** mode (sends only while the Fader tab is open) or **Hold** (keeps sending everywhere)
+
+**Share & back up**
+- Everything – patches, own fixtures, scenes, lamps, presets – as one ZIP: share it via WhatsApp, mail, Drive … or save it to Downloads; importing it restores everything
+- The ZIP is laid out like the DMX Bridge plugin's folder, so patches and fixtures can go straight into it
+
 **Patch tab – what hangs where**
 - **Fixture library** with 1781 QLC+ fixtures (searchable), the generic templates and your own fixtures
 - Modes, number of identical devices, universe and start address (the next free one is suggested)
@@ -118,6 +126,10 @@ Local build (JDK 17 and Android SDK required):
 ## Contributing
 
 Bug reports and pull requests are welcome. Please keep it simple: this app is meant to stay a quick test tool, not a lighting console.
+
+## Support
+
+TinoDMX is free and stays free. If it helps you, you can support it via [GitHub Sponsors](https://github.com/sponsors/Der-Tino).
 
 ## Credits
 
