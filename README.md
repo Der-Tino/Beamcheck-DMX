@@ -16,7 +16,7 @@ No ads, no tracking, no account.
 ## Features
 
 **Show tab – play the light**
-- **Scene pads** – 4×4 on phones, 5×5 / 6×6 on tablets (selectable); *● REC* and tap a pad to store the current look, tap to recall it (with a fade time), *✎* to rename or delete
+- **Scene pads** – 4×4 on phones, 5×5 / 6×6 on tablets (selectable); *● Capture as scene* and tap a pad to store the current look, tap to recall it (with a fade time), *✎* to rename or delete
 - **Show keys** – BLACKOUT, SMOKE (fog channels while held), STROBE, BLINDER, **TAP** tempo (hold to type the BPM)
 - **Fixture groups** – every patch line and every group from the patch; pick several, *All* by default
 - **Colour page** – 16 colours incl. warm white and UV, plus 8 colour effects (rainbow, chase, alternate, fade, random, wave, split, flash) with colours A/B

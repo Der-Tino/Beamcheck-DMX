@@ -1,0 +1,1 @@
+Show page: "REC" is now "Capture as scene"; while it waits it says "Tap a pad …".

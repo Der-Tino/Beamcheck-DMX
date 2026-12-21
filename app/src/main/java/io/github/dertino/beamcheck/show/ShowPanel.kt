@@ -118,7 +118,7 @@ class ShowPanel(
         leftToggle = headBtn("") { showStage = !showStage; updateLeft() }
         head.addView(leftToggle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
         head.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
-        recBtn = headBtn("● REC") { recording = !recording; editing = false; if (showStage) { showStage = false; updateLeft() }; refreshGrid() }
+        recBtn = headBtn(captureLabel()) { recording = !recording; editing = false; if (showStage) { showStage = false; updateLeft() }; refreshGrid() }
         editBtn = headBtn("✎ " + tr("Bearbeiten", "Edit")) { editing = !editing; recording = false; refreshGrid() }
         arrangeBtn = headBtn(tr("✥ Anordnen", "✥ Arrange")) {
             stage.arranging = !stage.arranging
@@ -245,6 +245,9 @@ class ShowPanel(
         b.background = if (i == sel) bg(0xFF5A4A1E.toInt(), 0xFFFFB300.toInt()) else bg(0xFF232323.toInt(), 0xFF3A3A3A.toInt())
         b.setTextColor(if (i == sel) 0xFFFFD060.toInt() else 0xFFDDDDDD.toInt())
     }
+
+    /** Stores the current look on the next pad tapped. */
+    private fun captureLabel() = if (act.resources.configuration.smallestScreenWidthDp >= 600) "● Capture as scene" else "● Capture"
 
     /** Header buttons: big, clear symbols with a word next to them. */
     private fun headBtn(t: String, onClick: () -> Unit) = Button(act, null, android.R.attr.borderlessButtonStyle).apply {
@@ -529,6 +532,7 @@ class ShowPanel(
         // states by colour, never by fading the button out
         recBtn.background = if (recording) bg(0xFFB02020.toInt()) else bg(0xFF262626.toInt(), 0xFF4A4A4A.toInt())
         recBtn.setTextColor(if (recording) 0xFFFFFFFF.toInt() else 0xFFFF6060.toInt())
+        recBtn.text = if (recording) "● " + tr("Pad antippen …", "Tap a pad …") else captureLabel()
         editBtn.background = if (editing) bg(0xFF5A4A1E.toInt(), 0xFFFFB300.toInt()) else bg(0xFF262626.toInt(), 0xFF4A4A4A.toInt())
         grid.invalidate()
     }
