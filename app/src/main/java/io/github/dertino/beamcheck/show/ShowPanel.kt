@@ -51,7 +51,7 @@ class ShowPanel(
     private var show: LoadedShow? = null
     private var dataFile: File? = null
     private val scenes = arrayOfNulls<Scene>(MAX_SCENES)
-    private var gridSize = 0          // 0 = by screen size
+    private var gridSize = 4          // 0 = by screen size
     private var activeScene = -1
 
     private val selection = LinkedHashSet<String>()   // chosen group keys
@@ -629,7 +629,7 @@ class ShowPanel(
         try {
             val o = JSONObject(f.readText())
             o.optJSONArray("scenes")?.let { a -> for (i in 0 until minOf(a.length(), MAX_SCENES)) a.optJSONObject(i)?.let { scenes[i] = Scene.fromJson(it) } }
-            gridSize = o.optInt("grid", 0)
+            gridSize = o.optInt("grid", 4)
             engine.setBpm(o.optDouble("bpm", 120.0).toFloat())
             engine.fadeMs = o.optLong("fade", 0)
             engine.master = o.optDouble("master", 1.0).toFloat()

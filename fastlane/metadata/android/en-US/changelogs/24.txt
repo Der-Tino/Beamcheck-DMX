@@ -2,3 +2,5 @@ Monitor: all devices on the network in one list sorted by IP – what each sends
 Monitor grid fills the screen, every cell shows its channel number when it fits, plus row and column numbers.
 Who is sending is now one clear line under the tabs ("● Sending: Show (U0) + Fader (U1) → 255.255.255.255 · 44/s").
 Full-screen mark sits right next to "Tinotronix".
+First start comes with an example: RGB pair left and right, a wall washer at the back, scenes red / blue / green / white on a 4×4 grid.
+Updates: every build is now signed with the same key, so new versions install over the old one (one last uninstall needed when coming from an older version).

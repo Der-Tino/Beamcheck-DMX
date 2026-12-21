@@ -15,9 +15,25 @@ android {
         versionName = "2.4.0"
     }
 
+    // One fixed key for every build, so a new APK installs over the old one (updates keep the data).
+    // It is public on purpose (open source, no secrets in CI): it only proves "built from this repo's CI".
+    // F-Droid signs its builds with its own key.
+    signingConfigs {
+        create("tinodmx") {
+            storeFile = file("tinodmx.keystore")
+            storePassword = "tinodmx-public"
+            keyAlias = "tinodmx"
+            keyPassword = "tinodmx-public"
+        }
+    }
+
     buildTypes {
+        debug {
+            signingConfig = signingConfigs.getByName("tinodmx")
+        }
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("tinodmx")
         }
     }
 

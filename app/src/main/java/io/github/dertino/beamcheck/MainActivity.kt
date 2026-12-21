@@ -347,6 +347,7 @@ class MainActivity : Activity() {
 
     private fun setupShow() {
         config = ConfigStore(this)
+        io.github.dertino.beamcheck.show.Demo.ensure(this, config)
         showPanel = ShowPanel(this, showEngine, setSending = { on -> sendSwitch.isChecked = on }, isSending = { sendSwitch.isChecked })
         patchPanel = PatchPanel(this, config, onChanged = { loadPatch(it) }, requestImport = { pickImport() }, onOutputs = { applyOutputs() })
         applyOutputs()
