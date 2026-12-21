@@ -1,0 +1,4 @@
+Monitor: all devices on the network in one list sorted by IP – what each sends (tap a universe to view it) and which universes a node puts out as DMX.
+Monitor grid fills the screen, every cell shows its channel number when it fits, plus row and column numbers.
+Who is sending is now one clear line under the tabs ("● Sending: Show (U0) + Fader (U1) → 255.255.255.255 · 44/s").
+Full-screen mark sits right next to "Tinotronix".

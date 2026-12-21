@@ -23,7 +23,7 @@ import java.net.SocketTimeoutException
 class ArtNetMonitor {
 
     data class Source(val ip: String, val universe: Int, val packetsPerSecond: Int, val ageMs: Long, val own: Boolean)
-    data class Node(val ip: String, val shortName: String, val longName: String, val firmware: String)
+    data class Node(val ip: String, val shortName: String, val longName: String, val firmware: String, val outputs: List<Int> = emptyList())
 
     /** One sender's universe, as the scope shows it. */
     class SourceData(
@@ -248,7 +248,21 @@ class ArtNetMonitor {
                 val nodeIp = try {
                     InetAddress.getByAddress(p.copyOfRange(10, 14)).hostAddress ?: ip
                 } catch (_: Exception) { ip }
-                synchronized(lock) { nodes[nodeIp] = Node(nodeIp, shortName, longName, fw) }
+                // DMX outputs: port types 174..177 (bit 7 = output), SwOut 190..193, Net 18, Sub 19
+                val outs = ArrayList<Int>()
+                if (length >= 194) {
+                    val net = p[18].toInt() and 0x7F
+                    val sub = p[19].toInt() and 0x0F
+                    for (k in 0 until 4) {
+                        if ((p[174 + k].toInt() and 0x80) != 0) outs.add((net shl 8) or (sub shl 4) or (p[190 + k].toInt() and 0x0F))
+                    }
+                }
+                synchronized(lock) {
+                    // nodes with more than 4 ports answer several times (bind index): collect all outputs
+                    val old = nodes[nodeIp]
+                    val all = ((old?.outputs ?: emptyList()) + outs).distinct().sorted()
+                    nodes[nodeIp] = Node(nodeIp, shortName, longName, fw, all)
+                }
             }
         }
     }

@@ -141,4 +141,11 @@
     <string name="donate">♥ Unterstützen (Ko-fi, GitHub Sponsors)</string>
     <string name="donate_hint">TinoDMX ist und bleibt kostenlos. Wenn es dir hilft, freue ich mich über eine Spende.</string>
     <string name="source_code">Quellcode &amp; Fehler melden (GitHub)</string>
+    <string name="devices">Geräte im Netz</string>
+    <string name="devices_hint">Nach IP sortiert. Rein = was ein Gerät sendet (antippen zeigt es in Tinotronix), raus = was ein Node als DMX ausgibt.</string>
+    <string name="dev_this">dieses Gerät</string>
+    <string name="dev_out">gibt aus</string>
+    <string name="send_status_off">○ Senden aus</string>
+    <string name="send_status_on">● Sendet: %1$s → %2$s · %3$d/s</string>
+    <string name="send_fader_empty">Fader (alles 0)</string>
 </resources>

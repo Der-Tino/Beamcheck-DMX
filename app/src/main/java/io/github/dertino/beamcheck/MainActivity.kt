@@ -74,7 +74,6 @@ class MainActivity : Activity() {
     private lateinit var monitorStatus: TextView
     private lateinit var universeButtons: LinearLayout
     private lateinit var sourcesList: LinearLayout
-    private lateinit var nodesText: TextView
     private lateinit var dmxGrid: DmxGridView
     private lateinit var formatButtons: List<Button>
 
@@ -133,7 +132,6 @@ class MainActivity : Activity() {
         monitorStatus = findViewById(R.id.monitorStatus)
         universeButtons = findViewById(R.id.universeButtons)
         sourcesList = findViewById(R.id.sourcesList)
-        nodesText = findViewById(R.id.nodesText)
         dmxGrid = findViewById(R.id.dmxGrid)
         formatButtons = listOf(findViewById(R.id.formatDec), findViewById(R.id.formatHex), findViewById(R.id.formatPercent))
 
@@ -355,6 +353,18 @@ class MainActivity : Activity() {
         findViewById<android.widget.FrameLayout>(R.id.showPage).addView(showPanel.root)
         findViewById<android.widget.FrameLayout>(R.id.patchPage).addView(patchPanel.root)
         findViewById<View>(R.id.tabShow).setOnClickListener { showTab(TAB_SHOW) }
+        // full-screen mark right after the word, not pushed to the edge of the tab
+        findViewById<Button>(R.id.tabScope).let { b ->
+            val d = resources.getDrawable(R.drawable.ic_fullscreen, theme).mutate()
+            val size = (b.textSize * 0.95f).toInt()
+            d.setBounds(0, 0, size, size)
+            d.setTint(0xFFFFFFFF.toInt())
+            val sp = android.text.SpannableString("TINOTRONIX  ")
+            val align = if (android.os.Build.VERSION.SDK_INT >= 29) android.text.style.DynamicDrawableSpan.ALIGN_CENTER else android.text.style.DynamicDrawableSpan.ALIGN_BASELINE
+            sp.setSpan(android.text.style.ImageSpan(d, align), sp.length - 1, sp.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            b.isAllCaps = false   // caps would drop the icon
+            b.text = sp
+        }
         findViewById<View>(R.id.tabPatch).setOnClickListener { showTab(TAB_PATCH) }
         sender.provider = { showEngine.render() }
         loadPatch(prefs.getString(KEY_PATCH, "") ?: "")
@@ -560,6 +570,7 @@ class MainActivity : Activity() {
         scopeView.sourceKey = key
         prefs.edit().putString(KEY_SCOPE_SRC, key).apply()
         shownSourceKeys = emptyList() // re-highlight the sender list
+        shownDevices = ""
     }
 
     /** No sender chosen yet (or it is gone): take the watched universe, else the first sender. */
@@ -802,8 +813,7 @@ class MainActivity : Activity() {
         val active = snap.sources.map { it.universe }.distinct().sorted()
         val wantMax = maxOf(63, (active.maxOrNull() ?: 0) + 8, uni)
         if (uniSlider.max != wantMax) { settingUniverse = true; uniSlider.max = wantMax; uniSlider.progress = uni; settingUniverse = false }
-        capHeight(R.id.sourcesScroll, snap.sources.size)
-        capHeight(R.id.nodesScroll, snap.nodes.size)
+        capHeight(R.id.sourcesScroll, (snap.sources.map { it.ip } + snap.nodes.map { it.ip }).distinct().size)
         if (active != shownUniverses) {
             shownUniverses = active
             universeButtons.removeAllViews()
@@ -821,12 +831,60 @@ class MainActivity : Activity() {
             }
         }
 
-        updateSourceRows(snap.sources)
-        nodesText.text = if (snap.nodes.isEmpty()) getString(R.string.nodes_hint) else
-            snap.nodes.joinToString("\n") { n ->
-                val name = n.shortName.ifEmpty { n.longName }
-                "%-15s %s  v%s".format(n.ip, name, n.firmware)
+        updateDeviceRows(snap)
+    }
+
+    private fun ipKey(ip: String): Long =
+        ip.split('.').mapNotNull { it.toIntOrNull() }.takeIf { it.size == 4 }?.fold(0L) { a, b -> a * 256 + b } ?: Long.MAX_VALUE
+
+    private var shownDevices = ""
+
+    /** One row per IP: name, what it sends (tappable universes), what it puts out as DMX. */
+    private fun updateDeviceRows(snap: ArtNetMonitor.Snapshot) {
+        val ownIp = localNet?.localAddress?.hostAddress
+        val ips = (snap.sources.map { it.ip } + snap.nodes.map { it.ip } + listOfNotNull(if (sendSwitch.isChecked) ownIp else null))
+            .distinct().sortedBy { ipKey(it) }
+        val sig = ips.joinToString("|") { ip ->
+            ip + snap.sources.filter { it.ip == ip }.joinToString(",") { "${it.universe}:${it.packetsPerSecond}" } +
+                (snap.nodes.firstOrNull { it.ip == ip }?.let { it.shortName + it.outputs } ?: "")
+        } + scopeKey
+        if (sig == shownDevices) return
+        shownDevices = sig
+        sourcesList.removeAllViews()
+        if (ips.isEmpty()) { sourcesList.addView(TextView(this).apply { setText(R.string.none_yet); alpha = 0.6f }); return }
+        val pad = dp(4)
+        for (ip in ips) {
+            val node = snap.nodes.firstOrNull { it.ip == ip }
+            val sending = snap.sources.filter { it.ip == ip }.sortedBy { it.universe }
+            val own = ip == ownIp || sending.any { it.own }
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, pad, 0, pad) }
+            val name = node?.let { it.shortName.ifEmpty { it.longName } } ?: if (own) getString(R.string.dev_this) else ""
+            row.addView(TextView(this).apply {
+                typeface = Typeface.MONOSPACE; textSize = 13f
+                text = "%-15s %s".format(ip, name)
+            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            // in: universes this device sends – tap = show in the grid and in Tinotronix
+            for (src in sending) {
+                val k = "${src.ip}/${src.universe}"
+                row.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
+                    text = "▶ U${src.universe} · ${src.packetsPerSecond}/s"; isAllCaps = false; textSize = 13f
+                    minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0; setPadding(dp(8), dp(4), dp(8), dp(4))
+                    background = GradientDrawable().apply {
+                        cornerRadius = dp(6).toFloat()
+                        if (k == scopeKey) { setColor(0x55FFB300); setStroke(dp(1), 0xFFFFB300.toInt()) } else { setColor(0xFF262626.toInt()); setStroke(dp(1), 0xFF444444.toInt()) }
+                    }
+                    setOnClickListener { setScopeKey(k); monitorUniverseEdit.setText(src.universe.toString()); shownDevices = "" }
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(4) })
             }
+            // out: what a node puts out as DMX
+            if (node != null && node.outputs.isNotEmpty()) {
+                row.addView(TextView(this).apply {
+                    text = getString(R.string.dev_out) + " " + node.outputs.joinToString(" ") { "U$it" }
+                    textSize = 13f; setTextColor(0xFF7FD0FF.toInt()); setPadding(dp(10), 0, 0, 0)
+                })
+            }
+            sourcesList.addView(row)
+        }
     }
 
     /** Sender list: one tappable row per sender and universe; the chosen one feeds Tinotronix. */
@@ -897,14 +955,17 @@ class MainActivity : Activity() {
 
     private var lastSendInfo = ""
 
-    /** "● Show · Fader": who is on the wire right now. */
+    /** One line under the tabs: who is on the wire, where to, how fast. */
     private fun updateSendInfo() {
         val tv = findViewById<TextView>(R.id.sendInfo) ?: return
-        val txt = if (!sendSwitch.isChecked) "○ " + getString(R.string.send_off) else {
+        val txt = if (!sendSwitch.isChecked) getString(R.string.send_status_off) else {
             val parts = ArrayList<String>()
-            if (showEngine.show?.fixtures?.isNotEmpty() == true) parts.add("Show")
-            if (sender.baseEnabled && (lamps.isNotEmpty() || rows.any { it.seek.progress > 0 })) parts.add("Fader")
-            "● " + (if (parts.isEmpty()) getString(R.string.send_nothing) else parts.joinToString(" · ")) + "\n" + "${sender.packetsPerSecond}/s"
+            val s = showEngine.show
+            if (s != null && s.fixtures.isNotEmpty()) parts.add("Show (U" + s.universes.joinToString(", U") + ")")
+            if (sender.baseEnabled) parts.add(
+                if (lamps.isNotEmpty() || rows.any { it.seek.progress > 0 }) "Fader (U${sender.universe})" else getString(R.string.send_fader_empty))
+            val where = sender.target?.hostAddress ?: "–"
+            getString(R.string.send_status_on, if (parts.isEmpty()) getString(R.string.send_nothing) else parts.joinToString(" + "), where, sender.packetsPerSecond)
         }
         if (txt != lastSendInfo) {
             lastSendInfo = txt

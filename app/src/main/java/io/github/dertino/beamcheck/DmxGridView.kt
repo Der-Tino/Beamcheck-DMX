@@ -46,6 +46,8 @@ class DmxGridView @JvmOverloads constructor(
     /** Smallest cell height: below that the grid scrolls instead of shrinking further. */
     private val minCell = 22f * density
     private val labelW get() = if (columns >= 16) LABEL_DP * density else 0f
+    /** Column numbers above the grid (+1 … +cols) whenever the cells are too small for their own number. */
+    private val headerH get() = if (labelW > 0f) 16f * density else 0f
 
     private val bgPaint = Paint().apply { color = Color.rgb(0x1E, 0x1E, 0x1E) }
     private val barPaint = Paint().apply { color = Color.argb(0x99, 0xFF, 0xB3, 0x00) }
@@ -84,8 +86,10 @@ class DmxGridView @JvmOverloads constructor(
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val width = MeasureSpec.getSize(widthMeasureSpec)
         val rows = 512 / columns
-        // as small as allowed; the ScrollView (fillViewport) stretches it to the free space
-        setMeasuredDimension(width, (rows * minCell).toInt() + 1)
+        val min = (rows * minCell).toInt() + (headerH).toInt() + 1
+        // fill the free space (ScrollView fillViewport passes it as EXACTLY); scroll only below the minimum
+        val h = if (MeasureSpec.getMode(heightMeasureSpec) == MeasureSpec.EXACTLY) maxOf(MeasureSpec.getSize(heightMeasureSpec), min) else min
+        setMeasuredDimension(width, h)
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -93,19 +97,25 @@ class DmxGridView @JvmOverloads constructor(
         val cols = columns
         val rows = 512 / cols
         val lw = labelW
+        val hh = headerH
         val cellW = (width - lw) / cols
-        val cellH = height.toFloat() / rows
+        val cellH = (height - hh) / rows
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
-        // text follows the cell size
-        val big = minOf(cellW * 0.42f, cellH * 0.5f, 15f * density)
-        valuePaint.textSize = big; zeroPaint.textSize = big
-        val small = minOf(10f * density, cellH * 0.3f)
-        numberPaint.textSize = small
-        val showNumbers = cellH >= 30f * density && cellW >= 30f * density
 
+        // channel number in every cell when it fits; the value below/right of it
+        val small = minOf(10f * density, cellH * 0.34f, cellW * 0.28f)
+        val showNumbers = small >= 7f * density
+        val big = minOf(cellW * 0.4f, (if (showNumbers) cellH * 0.48f else cellH * 0.55f), 16f * density)
+        valuePaint.textSize = big; zeroPaint.textSize = big
+
+        // header: column offsets, so row label + column = channel
+        numberPaint.textSize = minOf(10f * density, hh * 0.7f)
+        numberPaint.textAlign = Paint.Align.CENTER
+        for (c in 0 until cols) canvas.drawText("+$c", lw + c * cellW + cellW / 2, hh * 0.75f, numberPaint)
+        numberPaint.textAlign = Paint.Align.LEFT
         if (lw > 0f) for (r in 0 until rows) {
-            numberPaint.textSize = minOf(10f * density, cellH * 0.45f)
-            canvas.drawText((r * cols + 1).toString(), 3 * density, r * cellH + cellH / 2 + numberPaint.textSize / 3, numberPaint)
+            numberPaint.textSize = minOf(11f * density, cellH * 0.45f)
+            canvas.drawText((r * cols + 1).toString(), 3 * density, hh + r * cellH + cellH / 2 + numberPaint.textSize / 3, numberPaint)
         }
         numberPaint.textSize = small
 
@@ -113,7 +123,7 @@ class DmxGridView @JvmOverloads constructor(
             val col = i % cols
             val row = i / cols
             val left = lw + col * cellW
-            val top = row * cellH
+            val top = hh + row * cellH
             val v = values[i]
 
             if (v > 0) {
@@ -123,17 +133,17 @@ class DmxGridView @JvmOverloads constructor(
             if (!stale && now - changedAt[i] < FLASH_MS) {
                 canvas.drawRect(left, top, left + cellW, top + cellH, flashPaint)
             }
-            if (showNumbers) canvas.drawText((i + 1).toString(), left + 3 * density, top + small + 1 * density, numberPaint)
+            if (showNumbers) canvas.drawText((i + 1).toString(), left + 3 * density, top + small + 1.5f * density, numberPaint)
             val text = when (format) {
                 Format.DEC -> v.toString()
                 Format.HEX -> "%02X".format(v)
                 Format.PERCENT -> if (cellW < 34f * density) ((v * 100 + 127) / 255).toString() else "${(v * 100 + 127) / 255}%"
             }
-            val y = if (showNumbers) top + cellH - cellH * 0.18f else top + cellH / 2 + big / 3
+            val y = if (showNumbers) top + cellH - cellH * 0.14f else top + cellH / 2 + big / 3
             canvas.drawText(text, left + cellW / 2, y, if (v == 0 || stale) zeroPaint else valuePaint)
         }
-        for (c in 0..cols) canvas.drawLine(lw + c * cellW, 0f, lw + c * cellW, height.toFloat(), gridPaint)
-        for (r in 0..rows) canvas.drawLine(lw, r * cellH, width.toFloat(), r * cellH, gridPaint)
+        for (c in 0..cols) canvas.drawLine(lw + c * cellW, hh, lw + c * cellW, height.toFloat(), gridPaint)
+        for (r in 0..rows) canvas.drawLine(lw, hh + r * cellH, width.toFloat(), hh + r * cellH, gridPaint)
     }
 
     companion object {
