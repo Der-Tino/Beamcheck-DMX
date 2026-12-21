@@ -115,18 +115,18 @@ class ShowPanel(
 
     private fun buildGridBox() {
         val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), 0, dp(6), 0) }
-        leftToggle = smallBtn("") { showStage = !showStage; updateLeft() }
-        head.addView(leftToggle)
+        leftToggle = headBtn("") { showStage = !showStage; updateLeft() }
+        head.addView(leftToggle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
         head.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
-        recBtn = smallBtn("● REC") { recording = !recording; editing = false; if (showStage) { showStage = false; updateLeft() }; refreshGrid() }
-        editBtn = smallBtn("✎") { editing = !editing; recording = false; refreshGrid() }
-        arrangeBtn = smallBtn(tr("✥ Anordnen", "✥ Arrange")) {
+        recBtn = headBtn("● REC") { recording = !recording; editing = false; if (showStage) { showStage = false; updateLeft() }; refreshGrid() }
+        editBtn = headBtn("✎ " + tr("Bearbeiten", "Edit")) { editing = !editing; recording = false; refreshGrid() }
+        arrangeBtn = headBtn(tr("✥ Anordnen", "✥ Arrange")) {
             stage.arranging = !stage.arranging
-            arrangeBtn.alpha = if (stage.arranging) 1f else 0.5f
+            arrangeBtn.background = if (stage.arranging) bg(0xFF1E3A5A.toInt(), 0xFF4090FF.toInt()) else bg(0xFF262626.toInt(), 0xFF4A4A4A.toInt())
         }
-        arrangeBtn.alpha = 0.5f
-        head.addView(recBtn); head.addView(editBtn); head.addView(arrangeBtn)
-        head.addView(smallBtn("▦") { pickGridSize() }.also { gridSizeBtn = it })
+        for (b in listOf(recBtn, editBtn, arrangeBtn)) head.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(6) })
+        head.addView(headBtn("▦ " + tr("Raster", "Grid")) { pickGridSize() }.also { gridSizeBtn = it },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(6) })
         gridBox.addView(head)
         gridBox.addView(hint)
         gridBox.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -143,7 +143,7 @@ class ShowPanel(
         editBtn.visibility = if (showStage) View.GONE else View.VISIBLE
         gridSizeBtn?.visibility = if (showStage) View.GONE else View.VISIBLE
         arrangeBtn.visibility = if (showStage) View.VISIBLE else View.GONE
-        if (!showStage) { stage.arranging = false; arrangeBtn.alpha = 0.5f }
+        if (!showStage) { stage.arranging = false; arrangeBtn.background = bg(0xFF262626.toInt(), 0xFF4A4A4A.toInt()) }
         syncStage()
     }
 
@@ -183,7 +183,7 @@ class ShowPanel(
         for ((i, t) in listOf(tr("FARBE", "COLOUR"), "DIMMER", tr("BEWEGUNG", "MOVE"), tr("OPTIK", "BEAM")).withIndex()) {
             val b = smallBtn(t) { page = i; buildPage() }
             pageTabs.add(b)
-            tabs.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            tabs.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
         }
         controls.addView(tabs)
         pageBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
@@ -237,6 +237,21 @@ class ShowPanel(
 
     private fun smallBtn(t: String, onClick: () -> Unit) = Button(act, null, android.R.attr.borderlessButtonStyle).apply {
         text = t; isAllCaps = false; textSize = 13f; setOnClickListener { onClick() }
+    }
+
+    /** The chosen one amber, the others plain but fully readable. */
+    private fun markSelected(list: List<Button>, sel: Int) = list.forEachIndexed { i, b ->
+        b.alpha = 1f
+        b.background = if (i == sel) bg(0xFF5A4A1E.toInt(), 0xFFFFB300.toInt()) else bg(0xFF232323.toInt(), 0xFF3A3A3A.toInt())
+        b.setTextColor(if (i == sel) 0xFFFFD060.toInt() else 0xFFDDDDDD.toInt())
+    }
+
+    /** Header buttons: big, clear symbols with a word next to them. */
+    private fun headBtn(t: String, onClick: () -> Unit) = Button(act, null, android.R.attr.borderlessButtonStyle).apply {
+        text = t; isAllCaps = false; textSize = 17f; setTextColor(0xFFFFFFFF.toInt())
+        minWidth = 0; minimumWidth = 0; setPadding(dp(10), 0, dp(10), 0)
+        background = bg(0xFF262626.toInt(), 0xFF4A4A4A.toInt())
+        setOnClickListener { onClick() }
     }
 
     private fun label(t: String) = TextView(act).apply { text = t; textSize = 12f; alpha = 0.6f; setPadding(dp(2), dp(10), 0, dp(2)) }
@@ -317,7 +332,7 @@ class ShowPanel(
     // ------------------------------------------------------------------ pages
 
     private fun buildPage() {
-        pageTabs.forEachIndexed { i, b -> b.alpha = if (i == page) 1f else 0.45f }
+        markSelected(pageTabs, page)
         pageBox.removeAllViews()
         when (page) {
             0 -> colorPage()
@@ -332,10 +347,10 @@ class ShowPanel(
         val targets = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
         val tb = ArrayList<Button>()
         for ((i, t) in listOf(tr("Farbe", "Colour"), "FX A", "FX B").withIndex()) {
-            val b = smallBtn(t) { paletteTarget = i; tb.forEachIndexed { k, x -> x.alpha = if (k == i) 1f else 0.45f } }
-            b.alpha = if (i == paletteTarget) 1f else 0.45f
-            tb.add(b); targets.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val b = smallBtn(t) { paletteTarget = i; markSelected(tb, i) }
+            tb.add(b); targets.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
         }
+        markSelected(tb, paletteTarget)
         pageBox.addView(targets)
         val pal = ShowEngine.PALETTE
         for (row in 0 until 2) {
@@ -492,10 +507,11 @@ class ShowPanel(
         val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
         val bs = ArrayList<Button>()
         for ((i, t) in ShowEngine.DIVISION_LABELS.withIndex()) {
-            val b = smallBtn(t) { speed = i; bs.forEachIndexed { k, x -> x.alpha = if (k == i) 1f else 0.4f }; updateSlots { it.speed = i } }
-            b.alpha = if (i == speed) 1f else 0.4f; b.minWidth = 0; b.minimumWidth = 0
-            bs.add(b); row.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+            val b = smallBtn(t) { speed = i; markSelected(bs, i); updateSlots { it.speed = i } }
+            b.minWidth = 0; b.minimumWidth = 0
+            bs.add(b); row.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(1), dp(2), dp(1), dp(2)) })
         }
+        markSelected(bs, speed)
         pageBox.addView(row)
         pageBox.addView(sliderRow(tr("Größe", "Size"), 100, (size * 100).toInt(), { "$it %" }) { size = it / 100f; updateSlots { s -> s.size = size } })
         pageBox.addView(sliderRow(tr("Fächer", "Fan"), 100, (fan * 100).toInt(), { "$it %" }) { fan = it / 100f; updateSlots { s -> s.fan = fan } })
@@ -510,9 +526,10 @@ class ShowPanel(
         grid.active = activeScene
         grid.recording = recording
         grid.editing = editing
-        recBtn.alpha = if (recording) 1f else 0.5f
-        recBtn.setTextColor(if (recording) 0xFFFF5050.toInt() else 0xFFFFFFFF.toInt())
-        editBtn.alpha = if (editing) 1f else 0.5f
+        // states by colour, never by fading the button out
+        recBtn.background = if (recording) bg(0xFFB02020.toInt()) else bg(0xFF262626.toInt(), 0xFF4A4A4A.toInt())
+        recBtn.setTextColor(if (recording) 0xFFFFFFFF.toInt() else 0xFFFF6060.toInt())
+        editBtn.background = if (editing) bg(0xFF5A4A1E.toInt(), 0xFFFFB300.toInt()) else bg(0xFF262626.toInt(), 0xFF4A4A4A.toInt())
         grid.invalidate()
     }
 

@@ -1,0 +1,1 @@
+Clearer controls: bigger symbols with words on the Show page (REC, Edit, Grid, Arrange), bigger settings and full-screen icons, selected pages/speeds marked in colour instead of faded.
