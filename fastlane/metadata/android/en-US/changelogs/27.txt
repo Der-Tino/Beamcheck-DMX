@@ -1,0 +1,1 @@
+New app icon: a real 5-pin DMX socket (XLR5) in the style of the Tino MIDI2DMX logo.

@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo/tinodmx-256.png" width="160" alt="TinoDMX logo"></p>
+
 # TinoDMX
 
 [![Build APK](https://github.com/Der-Tino/TinoDMX/actions/workflows/build.yml/badge.svg)](https://github.com/Der-Tino/TinoDMX/actions/workflows/build.yml)
@@ -7,7 +9,7 @@
 
 Patch your fixtures from a library of 1781 devices, then play the show from big scene pads – colour, dimmer and movement effects in time with the music, plus blackout, smoke, strobe and blinder keys. Inspired by the Wolfmix: quick to learn, nothing technical in the way.
 
-Patches and fixtures are the same files as in the [DMX Bridge plugin](https://github.com/Der-Tino/MIDI-ArtNet-Bridge-Plugin) for Reaper, and QLC+ projects can be imported. The test tools from the old *Beamcheck DMX* are all still there: faders, Art-Net monitor and the Tinotronix scope.
+Patches and fixtures are the same files as in the [DMX Bridge plugin](https://github.com/Der-Tino/MIDI-ArtNet-Bridge-Plugin) for Reaper, and QLC+ projects can be imported. The test tools are all there too: faders, Art-Net monitor and the Tinotronix scope.
 
 No ads, no tracking, no account.
 

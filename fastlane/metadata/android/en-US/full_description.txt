@@ -1,4 +1,4 @@
-Beamcheck DMX turns your phone into a pocket test desk for DMX lighting.
+TinoDMX turns your phone or tablet into a light show controller and pocket test desk for DMX lighting over Art-Net.
 
 Pick an Art-Net universe, add the channels you need and move the faders. That's it. No fixture library, no patching, no MIDI, no setup wizard. Built for quickly checking whether a lamp, fog machine or Art-Net node actually responds.
 
