@@ -457,7 +457,7 @@ class TinotronixScopeView @JvmOverloads constructor(
         }
         ScopeDraw.stroke.strokeWidth = 0.6f * sc; ScopeDraw.stroke.color = ink
         c.drawPath(sine, ScopeDraw.stroke)
-        // slanted letters, rising and bowed: shadow, outline, light face
+        // slanted letters, rising and bowed
         val word = "TINOTRONIX"
         val size = 6.8f * sc
         val slope = Math.toRadians(-20.0).toFloat()
@@ -473,13 +473,11 @@ class TinotronixScopeView @JvmOverloads constructor(
         tp.textSkewX = -0.22f
         tp.textAlign = Paint.Align.CENTER
         val fm = tp.fontMetrics
-        for (pass in 0..2) {
-            val offs = when (pass) {
-                0 -> listOf(1.1f to 1f, 0.7f to 0.7f)
-                1 -> listOf(-0.6f to 0f, 0.6f to 0f, 0f to -0.6f, 0f to 0.6f)
-                else -> listOf(0f to 0f)
-            }
-            tp.color = if (pass == 2) rgb(238, 234, 222) else ink
+        // white letters with a black shine straight below them – no outline, no sideways shadow
+        // (light comes from above, the disc is flat) – as in the DMX Bridge plugin
+        for (pass in 0..1) {
+            val offs = if (pass == 0) listOf(0f to 1f, 0f to 0.6f) else listOf(0f to 0f)
+            tp.color = if (pass == 1) Color.WHITE else ink
             for (i in 0 until n) {
                 val sPos = (i - (n - 1) / 2f) * adv
                 val q = sPos / halfLen
