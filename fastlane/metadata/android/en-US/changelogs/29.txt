@@ -1,0 +1,6 @@
+- Every tappable thing is a raised key; what is selected lights up amber, running effects blue
+- Scene pads in 3D with big centred names; default scenes for song parts: Intro, Verse, Chorus, Breakdown, Bridge, Solo, Drop, Outro, Changeover
+- Help: ? key on the Show page, long-press an effect to have it explained
+- Monitor: readable tiles, 8 or 16 per row, channel number and value
+- Settings: choose which of Monitor / Tinotronix appear as tabs
+- Tinotronix: new logo, 4 channels per division by default
