@@ -122,11 +122,13 @@ class ShowPanel(
         editBtn = headBtn("✎ " + tr("Bearbeiten", "Edit")) { editing = !editing; recording = false; refreshGrid() }
         arrangeBtn = headBtn(tr("✥ Anordnen", "✥ Arrange")) {
             stage.arranging = !stage.arranging
-            arrangeBtn.background = if (stage.arranging) bg(0xFF1E3A5A.toInt(), 0xFF4090FF.toInt()) else bg(0xFF262626.toInt(), 0xFF4A4A4A.toInt())
+            Keys.style(arrangeBtn, stage.arranging, Keys.CYAN)
         }
         for (b in listOf(recBtn, editBtn, arrangeBtn)) head.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(6) })
         head.addView(headBtn("▦ " + tr("Raster", "Grid")) { pickGridSize() }.also { gridSizeBtn = it },
             LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(6) })
+        head.addView(headBtn("?") { Help.show(act) },
+            LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(6) })
         gridBox.addView(head)
         gridBox.addView(hint)
         gridBox.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -143,7 +145,7 @@ class ShowPanel(
         editBtn.visibility = if (showStage) View.GONE else View.VISIBLE
         gridSizeBtn?.visibility = if (showStage) View.GONE else View.VISIBLE
         arrangeBtn.visibility = if (showStage) View.VISIBLE else View.GONE
-        if (!showStage) { stage.arranging = false; arrangeBtn.background = bg(0xFF262626.toInt(), 0xFF4A4A4A.toInt()) }
+        if (!showStage) { stage.arranging = false; Keys.style(arrangeBtn) }
         syncStage()
     }
 
@@ -161,7 +163,7 @@ class ShowPanel(
         keys.addView(holdKey("STROBE", 0xFFE0E0E0.toInt()) { on -> engine.strobe = on }, keyLp())
         keys.addView(holdKey("BLINDER", 0xFFFFF0C8.toInt()) { on -> engine.blinder = on }, keyLp())
         tapBtn = Button(act).apply {
-            isAllCaps = false; textSize = 13f
+            Keys.style(this); textSize = 13f
             setOnClickListener { engine.tap(); updateTap(); saveSoon() }
             setOnLongClickListener { askBpm(); true }
         }
@@ -182,8 +184,9 @@ class ShowPanel(
         val tabs = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
         for ((i, t) in listOf(tr("FARBE", "COLOUR"), "DIMMER", tr("BEWEGUNG", "MOVE"), tr("OPTIK", "BEAM")).withIndex()) {
             val b = smallBtn(t) { page = i; buildPage() }
+            b.typeface = android.graphics.Typeface.DEFAULT_BOLD
             pageTabs.add(b)
-            tabs.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
+            tabs.addView(b, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
         }
         controls.addView(tabs)
         pageBox = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
@@ -193,7 +196,7 @@ class ShowPanel(
         val bottom = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(10), 0, 0) }
         // output on/off is the global SEND switch in the tab bar (same place on every page)
         outBtn = smallBtn("") { setSending(!isSending()); updateOutput() }
-        bottom.addView(smallBtn(tr("Blinder/Strobe …", "Blinder/strobe …")) { setupKeys() }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        bottom.addView(smallBtn(tr("Blinder/Strobe …", "Blinder/strobe …")) { setupKeys() }, LinearLayout.LayoutParams(0, dp(46), 1f))
         controls.addView(bottom)
         buildPage()
         updateOutput()
@@ -213,12 +216,12 @@ class ShowPanel(
     }
 
     private fun holdKey(t: String, lit: Int, onChange: (Boolean) -> Unit): Button = Button(act).apply {
-        text = t; textSize = 12f
-        background = bg(0xFF262626.toInt(), 0xFF555555.toInt()); setTextColor(0xFFFFFFFF.toInt())
+        text = t; textSize = 13f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        Keys.style(this)
         setOnTouchListener { v, e ->
             when (e.actionMasked) {
-                MotionEvent.ACTION_DOWN -> { background = bg(lit); setTextColor(0xFF000000.toInt()); v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); onChange(true) }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { background = bg(0xFF262626.toInt(), 0xFF555555.toInt()); setTextColor(0xFFFFFFFF.toInt()); onChange(false) }
+                MotionEvent.ACTION_DOWN -> { Keys.style(this, true, lit); v.performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); onChange(true) }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> { Keys.style(this); onChange(false) }
             }
             true
         }
@@ -226,38 +229,40 @@ class ShowPanel(
 
     private fun latchKey(t: String, lit: Int, onChange: (Boolean) -> Unit): Button = Button(act).apply {
         var on = false
-        text = t; textSize = 12f
-        background = bg(0xFF262626.toInt(), 0xFF555555.toInt()); setTextColor(0xFFFFFFFF.toInt())
+        text = t; textSize = 13f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        Keys.style(this)
         setOnClickListener {
             on = !on
-            background = if (on) bg(lit) else bg(0xFF262626.toInt(), 0xFF555555.toInt())
+            Keys.style(this, on, lit)
             onChange(on)
         }
     }
 
-    private fun smallBtn(t: String, onClick: () -> Unit) = Button(act, null, android.R.attr.borderlessButtonStyle).apply {
-        text = t; isAllCaps = false; textSize = 13f; setOnClickListener { onClick() }
+    private fun smallBtn(t: String, onClick: () -> Unit) = Button(act).apply {
+        text = t; textSize = 14f; minHeight = 0; minimumHeight = 0; Keys.style(this); setOnClickListener { onClick() }
     }
 
-    /** The chosen one amber, the others plain but fully readable. */
+    /** The chosen one lit amber, the others plain steel keys. */
     private fun markSelected(list: List<Button>, sel: Int) = list.forEachIndexed { i, b ->
         b.alpha = 1f
-        b.background = if (i == sel) bg(0xFF5A4A1E.toInt(), 0xFFFFB300.toInt()) else bg(0xFF232323.toInt(), 0xFF3A3A3A.toInt())
-        b.setTextColor(if (i == sel) 0xFFFFD060.toInt() else 0xFFDDDDDD.toInt())
+        Keys.style(b, i == sel)
     }
 
     /** Stores the current look on the next pad tapped. */
     private fun captureLabel() = if (act.resources.configuration.smallestScreenWidthDp >= 600) "● Capture as scene" else "● Capture"
 
     /** Header buttons: big, clear symbols with a word next to them. */
-    private fun headBtn(t: String, onClick: () -> Unit) = Button(act, null, android.R.attr.borderlessButtonStyle).apply {
-        text = t; isAllCaps = false; textSize = 17f; setTextColor(0xFFFFFFFF.toInt())
-        minWidth = 0; minimumWidth = 0; setPadding(dp(10), 0, dp(10), 0)
-        background = bg(0xFF262626.toInt(), 0xFF4A4A4A.toInt())
+    private fun headBtn(t: String, onClick: () -> Unit) = Button(act).apply {
+        text = t; textSize = 17f
+        minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0; setPadding(dp(12), 0, dp(12), 0)
+        Keys.style(this)
         setOnClickListener { onClick() }
     }
 
-    private fun label(t: String) = TextView(act).apply { text = t; textSize = 12f; alpha = 0.6f; setPadding(dp(2), dp(10), 0, dp(2)) }
+    private fun label(t: String) = TextView(act).apply {
+        text = t; textSize = 12f; setTextColor(0xFFE9DCC0.toInt()); letterSpacing = 0.08f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(dp(2), dp(12), 0, dp(4))
+    }
 
     private fun sliderRow(name: String, max: Int, value: Int, fmt: (Int) -> String, onChange: (Int) -> Unit): View {
         val row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -309,15 +314,15 @@ class ShowPanel(
         groupRow.removeAllViews()
         for ((key, name, _) in groups()) {
             val on = if (key == "*") selection.isEmpty() else key in selection
-            groupRow.addView(Button(act, null, android.R.attr.borderlessButtonStyle).apply {
-                text = name; isAllCaps = false; textSize = 13f
-                background = if (on) bg(0xFF5A4A1E.toInt(), 0xFFFFB300.toInt()) else bg(0xFF222222.toInt(), 0xFF444444.toInt())
-                setPadding(dp(12), 0, dp(12), 0)
+            groupRow.addView(Button(act).apply {
+                text = name; textSize = 14f; minHeight = 0; minimumHeight = 0
+                setPadding(dp(14), 0, dp(14), 0)
+                Keys.style(this, on)
                 setOnClickListener {
                     if (key == "*") selection.clear() else if (!selection.remove(key)) selection.add(key)
                     buildGroups(); buildPage(); syncStage()
                 }
-            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginEnd = dp(6) })
+            }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(46)).apply { marginEnd = dp(6) })
         }
     }
 
@@ -351,7 +356,7 @@ class ShowPanel(
         val tb = ArrayList<Button>()
         for ((i, t) in listOf(tr("Farbe", "Colour"), "FX A", "FX B").withIndex()) {
             val b = smallBtn(t) { paletteTarget = i; markSelected(tb, i) }
-            tb.add(b); targets.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+            tb.add(b); targets.addView(b, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), dp(4), dp(2), dp(2)) })
         }
         markSelected(tb, paletteTarget)
         pageBox.addView(targets)
@@ -361,10 +366,10 @@ class ShowPanel(
             for (k in 0 until 8) {
                 val c = pal[row * 8 + k]
                 r.addView(View(act).apply {
-                    background = bg(ShowEngine.display(c), 0xFF555555.toInt())
+                    background = Keys.swatch(act, ShowEngine.display(c))
                     setOnClickListener { onPalette(c) }
                     if (c == ShowEngine.UV_COLOR) contentDescription = "UV"
-                }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+                }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
             }
             pageBox.addView(r)
         }
@@ -400,7 +405,8 @@ class ShowPanel(
             engine.edit { l -> for (f in list) { l.pan[f.name] = x; l.tilt[f.name] = y } }
         }
         pageBox.addView(pad, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(170)))
-        pageBox.addView(smallBtn(tr("Mitte", "Centre")) { pad.px = 0.5f; pad.py = 0.5f; pad.invalidate(); pad.onChange?.invoke(0.5f, 0.5f) })
+        pageBox.addView(smallBtn(tr("Mitte", "Centre")) { pad.px = 0.5f; pad.py = 0.5f; pad.invalidate(); pad.onChange?.invoke(0.5f, 0.5f) },
+            LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(4) })
         fxGrid(if (Lang.de) ShowEngine.MOVE_FX_DE else ShowEngine.MOVE_FX_EN, { it.moveFx }, forMove)
     }
 
@@ -430,8 +436,8 @@ class ShowPanel(
                     if (i % 4 == 0) row = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }.also { pageBox.addView(it) }
                     val on = cur in cap.min..cap.max
                     row!!.addView(Button(act).apply {
-                        text = cap.label; isAllCaps = false; textSize = 11f; maxLines = 2
-                        background = if (on) bg(0xFF1E4A5A.toInt(), 0xFF40C0FF.toInt()) else bg(0xFF232323.toInt(), 0xFF444444.toInt())
+                        text = cap.label; textSize = 12f; maxLines = 2; minHeight = 0; minimumHeight = 0
+                        Keys.style(this, on, Keys.CYAN)
                         setOnClickListener { setRaw(owners, k) { c -> c.caps.firstOrNull { it.label.equals(cap.label, true) } ?: c.caps.getOrNull(ch.caps.indexOf(cap)) }; buildPage() }
                     }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
                 }
@@ -447,7 +453,7 @@ class ShowPanel(
         pageBox.addView(smallBtn(tr("Optik zurücksetzen", "Reset beam")) {
             engine.edit { l -> sel.forEach { l.raw.remove(it.name) } }
             buildPage()
-        })
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(46)).apply { topMargin = dp(6) })
     }
 
     /** Sets channel [k] on every fixture to the middle of the slot [pick] finds in its own definition. */
@@ -471,18 +477,23 @@ class ShowPanel(
             for (k in 0 until 4) {
                 val type = row * 4 + k
                 r.addView(Button(act).apply {
-                    text = names[type]; isAllCaps = false; textSize = 12f
-                    background = if (type in running) bg(0xFF1E4A5A.toInt(), 0xFF40C0FF.toInt()) else bg(0xFF232323.toInt(), 0xFF444444.toInt())
+                    text = names[type]; textSize = 14f; minHeight = 0; minimumHeight = 0
+                    Keys.style(this, type in running, Keys.CYAN)
                     setOnClickListener { startFx(type, map, filter) }
-                }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
+                    setOnLongClickListener { Help.fx(act, page, type); true }
+                }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
             }
             pageBox.addView(r)
         }
-        pageBox.addView(smallBtn(tr("FX aus", "FX off")) {
+        val offRow = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        offRow.addView(smallBtn(tr("■ FX aus", "■ FX off")) {
             val list = selected(filter)
             engine.edit { l -> list.forEach { map(l).remove(it.name) } }
             buildPage()
-        })
+        }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), dp(4), dp(2), 0) })
+        offRow.addView(smallBtn(tr("? Was machen die FX", "? What the FX do")) { Help.show(act, Help.Topic.values()[1 + page.coerceAtMost(2)]) },
+            LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), dp(4), dp(2), 0) })
+        pageBox.addView(offRow)
     }
 
     private fun startFx(type: Int, map: (Look) -> HashMap<String, FxSlot>, filter: (PatchedFixture) -> Boolean) {
@@ -512,7 +523,8 @@ class ShowPanel(
         for ((i, t) in ShowEngine.DIVISION_LABELS.withIndex()) {
             val b = smallBtn(t) { speed = i; markSelected(bs, i); updateSlots { it.speed = i } }
             b.minWidth = 0; b.minimumWidth = 0
-            bs.add(b); row.addView(b, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply { setMargins(dp(1), dp(2), dp(1), dp(2)) })
+            b.setPadding(0, dp(2), 0, dp(5))
+            bs.add(b); row.addView(b, LinearLayout.LayoutParams(0, dp(44), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
         }
         markSelected(bs, speed)
         pageBox.addView(row)
@@ -530,10 +542,10 @@ class ShowPanel(
         grid.recording = recording
         grid.editing = editing
         // states by colour, never by fading the button out
-        recBtn.background = if (recording) bg(0xFFB02020.toInt()) else bg(0xFF262626.toInt(), 0xFF4A4A4A.toInt())
-        recBtn.setTextColor(if (recording) 0xFFFFFFFF.toInt() else 0xFFFF6060.toInt())
+        Keys.style(recBtn, recording, Keys.RED)
+        if (!recording) recBtn.setTextColor(0xFFFF7A7A.toInt())
         recBtn.text = if (recording) "● " + tr("Pad antippen …", "Tap a pad …") else captureLabel()
-        editBtn.background = if (editing) bg(0xFF5A4A1E.toInt(), 0xFFFFB300.toInt()) else bg(0xFF262626.toInt(), 0xFF4A4A4A.toInt())
+        Keys.style(editBtn, editing)
         grid.invalidate()
     }
 

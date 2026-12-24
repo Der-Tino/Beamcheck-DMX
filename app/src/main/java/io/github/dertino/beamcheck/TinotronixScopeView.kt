@@ -3,6 +3,7 @@ package io.github.dertino.beamcheck
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -72,7 +73,7 @@ class TinotronixScopeView @JvmOverloads constructor(
     private var pwr = 1f            // animated power level
     private var display = 0         // 0 DEC, 1 %, 2 HEX, 3 TRACE
     private var memory = true
-    private var zoom = 0            // 0 … 5: 512 … 16 channels across
+    private var zoom = 4            // 0 … 5: 64 … 2 channels per division (default 4)
     private var block = 0
     private var channel = 0         // selected, 0-based
     private var hoverCh = -1        // mouse preview
@@ -288,7 +289,7 @@ class TinotronixScopeView @JvmOverloads constructor(
         ScopeDraw.knobDirt(c, KC.x, KC.y, BIG_R, 0xAB1C5ED5.toInt(), 1f)
         ScopeDraw.knobDirt(c, PW.x, PW.y, 11f, 0xD807AA98.toInt(), 1f)
 
-        drawEmblem(c, 66f, 35f, 25f)
+        drawEmblem(c, 30f, 35f, 54f)
 
         // bezel and tube
         for ((g, a) in listOf(4f to 14, 2.5f to 22, 1.2f to 30)) {
@@ -361,143 +362,29 @@ class TinotronixScopeView @JvmOverloads constructor(
 
     private fun grow(r: RectF, g: Float) = RectF(r.left - g, r.top - g, r.right + g, r.bottom + g)
 
-    /** Maker's emblem: disc with a sine trace, a CRT lying across it, slanted block letters. */
-    private fun drawEmblem(c: Canvas, ex: Float, ey: Float, er: Float) {
+    /**
+     * Maker's emblem: a picture, res/drawable-nodpi/tinotronix.png. Any size and shape works,
+     * it is fitted into the plate. Only called for the cached front panel, not per frame.
+     */
+    private fun drawEmblem(c: Canvas, x: Float, cy: Float, h: Float) {
         val ink = INK
-        val light = rgb(236, 232, 220)
-        val sc = er / 15f
-        val len0 = sqrt(1f + 0.72f * 0.72f)
-        val dx = 1f / len0; val dy = 0.72f / len0
-        val nx = -dy; val ny = dx
-        val bx = ex - dx * er * 1.18f; val by = ey - dy * er * 1.18f
-        val tx = ex + dx * er * 1.36f; val ty = ey + dy * er * 1.36f
-        val br = 7f * sc
-        val sw = 2.9f * sc
-        val fp = ScopeDraw.fill
-        fp.shader = null; fp.color = ink
-        // bulb face and cone
-        val tube = Path()
-        for (k in 0..24) {
-            val a = PI / 2 + PI * k / 24.0
-            val px = bx + nx * (sin(a).toFloat() * br) + dx * (cos(a).toFloat() * br * 0.55f)
-            val py = by + ny * (sin(a).toFloat() * br) + dy * (cos(a).toFloat() * br * 0.55f)
-            if (k == 0) tube.moveTo(px, py) else tube.lineTo(px, py)
-        }
-        tube.lineTo(bx + dx * br * 1.05f - nx * sw, by + dy * br * 1.05f - ny * sw)
-        tube.lineTo(bx + dx * br * 1.05f + nx * sw, by + dy * br * 1.05f + ny * sw)
-        tube.close()
-        c.drawPath(tube, fp)
-        val neck = Path().apply {
-            moveTo(bx + dx * br - nx * sw, by + dy * br - ny * sw)
-            lineTo(tx - nx * sw, ty - ny * sw)
-            lineTo(tx + nx * sw, ty + ny * sw)
-            lineTo(bx + dx * br + nx * sw, by + dy * br + ny * sw)
-            close()
-        }
-        c.drawPath(neck, fp)
-        // highlight along the upper side
-        val depth = br * 0.55f
-        val coneEnd = br * 1.05f
-        val tl = sqrt((tx - bx) * (tx - bx) + (ty - by) * (ty - by))
-        fun halfW(x: Float): Float = when {
-            x < 0f -> br * sqrt(max(0f, 1f - (x / depth).pow(2)))
-            x < coneEnd -> br + (sw - br) * x / coneEnd
-            else -> sw
-        }
-        val hl = Path()
-        for (k in 0..24) {
-            val x = -depth * 0.55f + (tl * 0.9f + depth * 0.55f) * k / 24f
-            val px = bx + dx * x - nx * halfW(x) * 0.6f
-            val py = by + dy * x - ny * halfW(x) * 0.6f
-            if (k == 0) hl.moveTo(px, py) else hl.lineTo(px, py)
-        }
-        ScopeDraw.stroke.shader = null; ScopeDraw.stroke.strokeWidth = sc; ScopeDraw.stroke.color = rgba(255, 255, 255, 60)
-        c.drawPath(hl, ScopeDraw.stroke)
-        circle(c, bx - dx * depth * 0.35f - nx * br * 0.62f, by - dy * depth * 0.35f - ny * br * 0.62f, 0.9f * sc, rgba(255, 255, 255, 110))
-        // socket: ridged cylinder seen at an angle
-        val s0x = tx - dx * 0.4f * sc; val s0y = ty - dy * 0.4f * sc
-        val s1x = s0x + dx * 4.6f * sc; val s1y = s0y + dy * 4.6f * sc
-        val squash = 0.45f
-        fun rimX(cx: Float, a: Double) = cx + nx * (cos(a).toFloat() * sw) + dx * (sin(a).toFloat() * sw * squash)
-        fun rimY(cy: Float, a: Double) = cy + ny * (cos(a).toFloat() * sw) + dy * (sin(a).toFloat() * sw * squash)
-        val body = Path()
-        for (k in 0..16) { val a = PI + PI * k / 16.0; if (k == 0) body.moveTo(rimX(s0x, a), rimY(s0y, a)) else body.lineTo(rimX(s0x, a), rimY(s0y, a)) }
-        for (k in 0..16) { val a = PI * k / 16.0; body.lineTo(rimX(s1x, a), rimY(s1y, a)) }
-        body.close()
-        fp.color = light; c.drawPath(body, fp)
-        ScopeDraw.stroke.strokeWidth = 1.1f; ScopeDraw.stroke.color = ink; c.drawPath(body, ScopeDraw.stroke)
-        for (t in floatArrayOf(0.3f, 0.55f, 0.8f)) {
-            val cx = s0x + (s1x - s0x) * t; val cy = s0y + (s1y - s0y) * t
-            val arc = Path()
-            for (k in 0..12) { val a = PI * k / 12.0; if (k == 0) arc.moveTo(rimX(cx, a), rimY(cy, a)) else arc.lineTo(rimX(cx, a), rimY(cy, a)) }
-            ScopeDraw.stroke.strokeWidth = 0.8f; c.drawPath(arc, ScopeDraw.stroke)
-        }
-        val top = Path()
-        for (k in 0..12) { val a = PI * k / 12.0; if (k == 0) top.moveTo(rimX(s0x, a), rimY(s0y, a)) else top.lineTo(rimX(s0x, a), rimY(s0y, a)) }
-        ScopeDraw.stroke.strokeWidth = 1f; c.drawPath(top, ScopeDraw.stroke)
-        val ell = Path()
-        for (k in 0 until 24) { val a = 2 * PI * k / 24.0; if (k == 0) ell.moveTo(rimX(s1x, a), rimY(s1y, a)) else ell.lineTo(rimX(s1x, a), rimY(s1y, a)) }
-        ell.close()
-        fp.color = light; c.drawPath(ell, fp)
-        ScopeDraw.stroke.strokeWidth = 1.1f; c.drawPath(ell, ScopeDraw.stroke)
-        for (k in 0 until 6) {
-            val a = 2 * PI * k / 6.0
-            circle(c, s1x + nx * cos(a).toFloat() * sw * 0.55f + dx * sin(a).toFloat() * sw * 0.25f,
-                s1y + ny * cos(a).toFloat() * sw * 0.55f + dy * sin(a).toFloat() * sw * 0.25f, 0.55f * sc, ink)
-        }
-        // the disc with its sine trace
-        circle(c, ex, ey, er + 0.4f, light)
-        ScopeDraw.ring(c, ex, ey, er, 1.5f * sc, ink)
-        val sine = Path()
-        for (i in 0..240) {
-            val t = i / 240f
-            val x = -er + t * er * 2f
-            val y = -sin(t * 2 * PI * 4).toFloat() * er * 0.44f
-            if (i == 0) sine.moveTo(ex + x, ey + y) else sine.lineTo(ex + x, ey + y)
-        }
-        ScopeDraw.stroke.strokeWidth = 0.6f * sc; ScopeDraw.stroke.color = ink
-        c.drawPath(sine, ScopeDraw.stroke)
-        // slanted letters, rising and bowed
-        val word = "TINOTRONIX"
-        val size = 7.6f * sc
-        val slope = Math.toRadians(-20.0).toFloat()
-        val adv = size * 0.62f
-        val n = word.length
-        val halfLen = (n - 1) / 2f * adv
-        val bow = 0.09f * er
-        val ux = cos(slope); val uy = sin(slope)
-        val upx = sin(slope); val upy = -cos(slope)
-        val tp = ScopeDraw.text
-        tp.typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-        tp.textSize = size
-        tp.textSkewX = -0.22f
-        tp.textAlign = Paint.Align.CENTER
-        val fm = tp.fontMetrics
-        // white letters with a black shine straight below them – no outline, no sideways shadow
-        // (light comes from above, the disc is flat) – as in the DMX Bridge plugin
-        for (pass in 0..1) {
-            val offs = if (pass == 0) listOf(0f to 1f, 0f to 0.6f) else listOf(0f to 0f)
-            tp.color = if (pass == 1) Color.WHITE else ink
-            for (i in 0 until n) {
-                val sPos = (i - (n - 1) / 2f) * adv
-                val q = sPos / halfLen
-                val tgx = ux + upx * (-2f * bow * q / halfLen)
-                val tgy = uy + upy * (-2f * bow * q / halfLen)
-                val ang = atan2(tgy, tgx)
-                val cx = ex + ux * sPos + upx * (bow * (1f - q * q) - bow * 0.5f)
-                val cy = ey + uy * sPos + upy * (bow * (1f - q * q) - bow * 0.5f) - 1f
-                for ((ofx, ofy) in offs) {
-                    c.save()
-                    c.translate(cx + ofx, cy + ofy)
-                    c.rotate(Math.toDegrees(ang.toDouble()).toFloat())
-                    c.drawText(word[i].toString(), 0f, -(fm.ascent + fm.descent) / 2f, tp)
-                    c.restore()
-                }
+        var w = 0f
+        val full: Bitmap? = BitmapFactory.decodeResource(
+            resources, R.drawable.tinotronix, BitmapFactory.Options().apply { inScaled = false },
+        )
+        if (full != null) {
+            w = h * full.width / full.height
+            // halve step by step first, so thin lines do not break up
+            var pic: Bitmap = full
+            while (pic.height > 2 * h * s && pic.height > 2) {
+                pic = Bitmap.createScaledBitmap(pic, max(1, pic.width / 2), pic.height / 2, true)
             }
+            c.drawBitmap(pic, null, RectF(x, cy - h / 2f, x + w, cy + h / 2f), Paint(Paint.FILTER_BITMAP_FLAG))
         }
+        val tp = ScopeDraw.text
         tp.textSkewX = 0f
         tp.typeface = Typeface.MONOSPACE
-        val mx = ex + er + 30f
+        val mx = x + w + 14f
         for (dxo in floatArrayOf(0f, 0.5f)) {
             textAt(c, "DMX512", mx + dxo, PLATE_Y0 - 10f, 20f, ink, Align.LEFT)
             textAt(c, "ART-NET MONITOR", mx + dxo * 0.6f, PLATE_Y0 + 9f, 11.5f, ink, Align.LEFT)
@@ -1036,7 +923,7 @@ class TinotronixScopeView @JvmOverloads constructor(
             Target.INTENSITY -> if (double) intensity = 1f
             Target.FOCUS -> if (double) focus = 0.5f
             Target.ILLUM -> if (double) illum = 0.5f
-            Target.TIMEDIV -> if (double) { zoom = 0; block = 0 }
+            Target.TIMEDIV -> if (double) { zoom = 4; block = channel / (N shr zoom) }
             else -> {}
         }
     }
@@ -1052,7 +939,7 @@ class TinotronixScopeView @JvmOverloads constructor(
         pwr = if (powerOn) 1f else 0f
         display = p.getInt("scope_display", 0).coerceIn(0, 3)
         memory = p.getBoolean("scope_memory", true)
-        zoom = p.getInt("scope_zoom", 0).coerceIn(0, 5)
+        zoom = p.getInt("scope_zoom2", 4).coerceIn(0, 5)
         channel = p.getInt("scope_channel", 0).coerceIn(0, N - 1)
         block = channel / (N shr zoom)
         invalidate()
@@ -1066,7 +953,7 @@ class TinotronixScopeView @JvmOverloads constructor(
             ?.putBoolean("scope_power", powerOn)
             ?.putInt("scope_display", display)
             ?.putBoolean("scope_memory", memory)
-            ?.putInt("scope_zoom", zoom)
+            ?.putInt("scope_zoom2", zoom)
             ?.putInt("scope_channel", channel)
             ?.apply()
     }

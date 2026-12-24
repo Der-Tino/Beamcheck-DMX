@@ -18,6 +18,8 @@ import io.github.dertino.beamcheck.show.LoadedShow
 import io.github.dertino.beamcheck.show.PatchPanel
 import io.github.dertino.beamcheck.show.ShowEngine
 import io.github.dertino.beamcheck.show.ShowPanel
+import io.github.dertino.beamcheck.show.Keys
+import io.github.dertino.beamcheck.show.tr
 import android.os.Handler
 import android.os.Looper
 import android.text.Editable
@@ -496,11 +498,43 @@ class MainActivity : Activity() {
 
     private var previousTab = TAB_FADER
 
+    /** Tabs: the open one gets a lit panel with an amber bar under it, the others are plain but readable. */
+    private fun tabLook(b: Button, on: Boolean) {
+        b.alpha = 1f
+        b.setTextColor(if (on) 0xFFFFFFFF.toInt() else 0xFFA0A7B0.toInt())
+        b.background = if (on) android.graphics.drawable.LayerDrawable(arrayOf(
+            GradientDrawable().apply { setColor(0xFF353B44.toInt()); cornerRadii = floatArrayOf(dp(8).toFloat(), dp(8).toFloat(), dp(8).toFloat(), dp(8).toFloat(), 0f, 0f, 0f, 0f) },
+            GradientDrawable().apply { setColor(Keys.AMBER) },
+        )).apply { setLayerInset(1, dp(10), 0, dp(10), 0); setLayerGravity(1, Gravity.BOTTOM); setLayerHeight(1, dp(4)) }
+        else GradientDrawable().apply { setColor(0x00000000) }
+    }
+
+    /** Which of the extra tabs (Monitor, Tinotronix) show up in the tab bar: 0 both, 1 Monitor, 2 Tinotronix, 3 none. */
+    private var extraTabs = 0
+
+    private fun applyExtraTabs() {
+        tabMonitor.visibility = if (extraTabs == 0 || extraTabs == 1) View.VISIBLE else View.GONE
+        tabScope.visibility = if (extraTabs == 0 || extraTabs == 2) View.VISIBLE else View.GONE
+        if ((currentTab == TAB_MONITOR && tabMonitor.visibility != View.VISIBLE) ||
+            (currentTab == TAB_SCOPE && tabScope.visibility != View.VISIBLE)) showTab(TAB_SHOW)
+    }
+
+    /** Every plain button becomes a raised key (switches, check boxes and the tabs keep their own look). */
+    private fun styleKeys(v: View) {
+        if (v is android.widget.CompoundButton) return
+        if (v is Button) {
+            if (v.id in TAB_IDS || v.id == R.id.settingsButton) return
+            Keys.style(v)
+            return
+        }
+        if (v is ViewGroup) for (i in 0 until v.childCount) styleKeys(v.getChildAt(i))
+    }
+
     private fun showTab(tab: Int) {
         if (tab != currentTab && currentTab != TAB_SCOPE && currentTab != TAB_SETTINGS) previousTab = currentTab
         currentTab = tab
         findViewById<View>(R.id.settingsPage).visibility = if (tab == TAB_SETTINGS) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.settingsButton).alpha = if (tab == TAB_SETTINGS) 1f else 0.6f
+        findViewById<View>(R.id.settingsButton).alpha = if (tab == TAB_SETTINGS) 1f else 0.75f
         applyFaderMode()
         // the scope gets the whole screen: no tab bar (EXIT or the back gesture lead out)
         val bar = if (tab == TAB_SCOPE) View.GONE else View.VISIBLE
@@ -511,11 +545,11 @@ class MainActivity : Activity() {
         scopePage.visibility = if (tab == TAB_SCOPE) View.VISIBLE else View.GONE
         findViewById<View>(R.id.showPage).visibility = if (tab == TAB_SHOW) View.VISIBLE else View.GONE
         findViewById<View>(R.id.patchPage).visibility = if (tab == TAB_PATCH) View.VISIBLE else View.GONE
-        findViewById<View>(R.id.tabShow).alpha = if (tab == TAB_SHOW) 1f else 0.5f
-        findViewById<View>(R.id.tabPatch).alpha = if (tab == TAB_PATCH) 1f else 0.5f
-        tabFader.alpha = if (tab == TAB_FADER) 1f else 0.5f
-        tabMonitor.alpha = if (tab == TAB_MONITOR) 1f else 0.5f
-        tabScope.alpha = if (tab == TAB_SCOPE) 1f else 0.5f
+        tabLook(findViewById(R.id.tabShow), tab == TAB_SHOW)
+        tabLook(findViewById(R.id.tabPatch), tab == TAB_PATCH)
+        tabLook(tabFader, tab == TAB_FADER)
+        tabLook(tabMonitor, tab == TAB_MONITOR)
+        tabLook(tabScope, tab == TAB_SCOPE)
         prefs.edit().putInt(KEY_TAB, tab).apply()
 
         // the scope is a landscape instrument; the rest follows the phone
@@ -732,7 +766,7 @@ class MainActivity : Activity() {
         dmxGrid.columnSetting = prefs.getInt(KEY_COLUMNS, 0)
         updateColumnsButton()
         columnsButton.setOnClickListener {
-            val next = when (dmxGrid.columnSetting) { 0 -> 8; 8 -> 16; 16 -> 32; else -> 0 }
+            val next = when (dmxGrid.columnSetting) { 0 -> 8; 8 -> 16; else -> 0 }
             dmxGrid.columnSetting = next
             prefs.edit().putInt(KEY_COLUMNS, next).apply()
             updateColumnsButton()
@@ -741,7 +775,7 @@ class MainActivity : Activity() {
 
     private fun updateColumnsButton() {
         val c = dmxGrid.columnSetting
-        columnsButton.text = getString(R.string.columns) + " " + (if (c == 0) "Auto" else c.toString())
+        columnsButton.text = getString(R.string.columns) + " " + (if (c == 0) "Auto (${dmxGrid.columns})" else c.toString())
     }
 
     /** Keeps the sender/node lists short so the grid keeps its space. */
@@ -753,7 +787,7 @@ class MainActivity : Activity() {
 
     private fun setFormat(f: DmxGridView.Format) {
         dmxGrid.format = f
-        formatButtons.forEachIndexed { i, b -> b.alpha = if (i == f.ordinal) 1f else 0.45f }
+        formatButtons.forEachIndexed { i, b -> b.alpha = 1f; Keys.style(b, i == f.ordinal) }
         prefs.edit().putInt(KEY_FORMAT, f.ordinal).apply()
     }
 
@@ -819,8 +853,8 @@ class MainActivity : Activity() {
             shownUniverses = active
             universeButtons.removeAllViews()
             for (u in active) {
-                val b = Button(this, null, android.R.attr.borderlessButtonStyle)
-                b.text = "U$u"
+                val b = Button(this)
+                b.text = "U$u"; b.minWidth = 0; b.minimumWidth = 0
                 b.setOnClickListener { monitorUniverseEdit.setText(u.toString()) }
                 universeButtons.addView(b)
             }
@@ -828,7 +862,8 @@ class MainActivity : Activity() {
         universeButtons.let { bar ->
             for (i in 0 until bar.childCount) {
                 val b = bar.getChildAt(i) as Button
-                b.alpha = if (b.text.toString() == "U$uni") 1f else 0.5f
+                val sel = b.text.toString() == "U$uni"
+                if (b.tag != sel) { b.tag = sel; Keys.style(b, sel) }
             }
         }
 
@@ -946,10 +981,8 @@ class MainActivity : Activity() {
         sender.baseEnabled = faderHold || currentTab == TAB_FADER
         val test = findViewById<Button>(R.id.faderModeTest) ?: return
         val hold = findViewById<Button>(R.id.faderModeHold)
-        test.alpha = if (faderHold) 0.45f else 1f
-        hold.alpha = if (faderHold) 1f else 0.45f
-        test.setTextColor(if (faderHold) 0xFFFFFFFF.toInt() else 0xFFFFB300.toInt())
-        hold.setTextColor(if (faderHold) 0xFFFFB300.toInt() else 0xFFFFFFFF.toInt())
+        test.alpha = 1f; hold.alpha = 1f
+        Keys.style(test, !faderHold); Keys.style(hold, faderHold)
         findViewById<TextView>(R.id.faderModeInfo).setText(if (faderHold) R.string.fader_info_hold else R.string.fader_info_test)
         updateSendInfo()
     }
@@ -1079,10 +1112,37 @@ class MainActivity : Activity() {
             })
             box.addView(row)
         }
-        fun button(res: Int, onClick: () -> Unit) = box.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-            setText(res); isAllCaps = false; gravity = Gravity.START or Gravity.CENTER_VERTICAL; textSize = 15f
+        fun button(res: Int, onClick: () -> Unit) = box.addView(Button(this).apply {
+            setText(res); textSize = 15f; Keys.style(this)
             setOnClickListener { onClick() }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(6) })
+
+        // which pages show up as tabs
+        box.addView(TextView(this).apply {
+            text = tr("TABS", "TABS"); textSize = 13f; setTextColor(0xFFFFB300.toInt()); setPadding(0, pad, 0, dp(4))
         })
+        box.addView(TextView(this).apply {
+            text = tr("Welche Zusatz-Seiten oben als Tab erscheinen. Ausgeblendete Seiten laufen nicht.",
+                "Which extra pages appear as tabs at the top. Hidden pages don't run.")
+            alpha = 0.6f; textSize = 12f; setPadding(0, 0, 0, dp(6))
+        })
+        val tabChoices = listOf(tr("Monitor und Tinotronix", "Monitor and Tinotronix"), tr("Nur Monitor", "Monitor only"),
+            tr("Nur Tinotronix", "Tinotronix only"), tr("Keine von beiden", "Neither"))
+        val tabKeys = ArrayList<Button>()
+        val tabRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for ((i, label) in tabChoices.withIndex()) {
+            val b = Button(this).apply {
+                text = label; textSize = 15f
+                setOnClickListener {
+                    extraTabs = i; prefs.edit().putInt(KEY_EXTRA_TABS, i).apply(); applyExtraTabs()
+                    tabKeys.forEachIndexed { k, kb -> Keys.style(kb, k == i) }
+                }
+            }
+            Keys.style(b, i == extraTabs)
+            tabKeys.add(b)
+            tabRow.addView(b, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(6) })
+        }
+        box.addView(tabRow)
 
         section(R.string.set_sec_output)
         switch(R.string.set_continuous, sender.continuous) { sender.continuous = it }
@@ -1261,14 +1321,13 @@ class MainActivity : Activity() {
             lampDims.add(dim)
         }
         refreshLampSwatches()
+        styleKeys(lampsContainer)
     }
 
     private fun refreshLampSwatches() {
         for ((i, v) in lampSwatches.withIndex()) {
             val lamp = lamps.getOrNull(i) ?: continue
-            v.background = GradientDrawable().apply {
-                setColor(lamp.swatch()); cornerRadius = dp(6).toFloat(); setStroke(dp(1), 0xFF666666.toInt())
-            }
+            v.background = Keys.swatch(this, lamp.swatch())
         }
     }
 
@@ -1409,6 +1468,7 @@ class MainActivity : Activity() {
 
     private fun addRow(channel: Int, value: Int) {
         val view = layoutInflater.inflate(R.layout.item_channel, rowsContainer, false)
+        styleKeys(view)
         val row = ChannelRow(
             view,
             view.findViewById(R.id.channelEdit),
@@ -1492,7 +1552,11 @@ class MainActivity : Activity() {
         setFormat(DmxGridView.Format.values()[fmt])
         // older versions stored only "monitor tab yes/no"
         val tab = if (prefs.contains(KEY_TAB)) prefs.getInt(KEY_TAB, TAB_SHOW) else TAB_SHOW
+        extraTabs = prefs.getInt(KEY_EXTRA_TABS, 0).coerceIn(0, 3)
+        styleKeys(faderPage); styleKeys(monitorPage)
         showTab(if (tab == TAB_PADS || tab == TAB_SETTINGS) TAB_SHOW else tab.coerceIn(TAB_FADER, TAB_PATCH))
+        applyExtraTabs()
+        applyFaderMode()
     }
 
     private fun watcher(onChange: () -> Unit) = object : TextWatcher {
@@ -1533,6 +1597,8 @@ class MainActivity : Activity() {
         const val REPO_URL = "https://github.com/Der-Tino/TinoDMX"
         private const val STALE_MS = 3000L
         private const val KEY_COLUMNS = "monitor_columns"
+        private const val KEY_EXTRA_TABS = "extra_tabs"
+        private val TAB_IDS = setOf(R.id.tabShow, R.id.tabPatch, R.id.tabFader, R.id.tabMonitor, R.id.tabScope)
         private const val TAB_PATCH = 5
         private const val KEY_PATCH = "show_patch"
         private const val REQ_IMPORT = 41

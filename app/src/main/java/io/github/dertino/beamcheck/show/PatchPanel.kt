@@ -34,7 +34,7 @@ class PatchPanel(
     private val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(4), dp(12), dp(24)) }
     private val list = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL }
     private val msgView = TextView(act).apply { textSize = 12f; setTextColor(0xFFFF8A65.toInt()); setPadding(0, dp(6), 0, dp(6)) }
-    private val patchBtn = Button(act, null, android.R.attr.borderlessButtonStyle).apply { isAllCaps = false; textSize = 15f }
+    private val patchBtn = Button(act).apply { textSize = 16f; Keys.style(this) }
 
     var patchName = ""
         private set
@@ -44,22 +44,42 @@ class PatchPanel(
         root.addView(box)
         val top = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         patchBtn.setOnClickListener { pickPatch() }
-        top.addView(patchBtn, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-        top.addView(btn(tr("Importieren …", "Import …")) { requestImport() })
-        top.addView(btn(tr("+ Gerät", "+ Fixture")) { addFixture() })
+        top.addView(patchBtn, LinearLayout.LayoutParams(0, dp(50), 1f))
+        top.addView(btn(tr("Importieren …", "Import …")) { requestImport() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(50)).apply { marginStart = dp(8) })
+        top.addView(btn(tr("+ Gerät", "+ Fixture"), true) { addFixture() }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(50)).apply { marginStart = dp(8) })
         box.addView(top)
         box.addView(TextView(act).apply {
             text = tr("Importiert werden Patches und Fixtures vom DMX-Bridge-Plugin (.dmxpatch, .fixture, ganzer Ordner als .zip) und QLC+ (.qxw, .qxf).",
                 "Imports patches and fixtures from the DMX Bridge plugin (.dmxpatch, .fixture, the whole folder as .zip) and QLC+ (.qxw, .qxf).")
-            textSize = 12f; alpha = 0.55f
+            textSize = 12f; alpha = 0.55f; setPadding(0, dp(8), 0, dp(4))
         })
         box.addView(msgView)
         box.addView(list)
     }
 
-    private fun btn(t: String, onClick: () -> Unit) = Button(act, null, android.R.attr.borderlessButtonStyle).apply {
-        text = t; isAllCaps = false; setOnClickListener { onClick() }
+    private fun btn(t: String, lit: Boolean = false, onClick: () -> Unit) = Button(act).apply {
+        text = t; textSize = 15f; minHeight = 0; minimumHeight = 0; setPadding(dp(16), 0, dp(16), 0)
+        Keys.style(this, lit); setOnClickListener { onClick() }
     }
+
+    /** A patch line as a card you can tap, with an edit key on the right. */
+    private fun card(onClick: () -> Unit) = LinearLayout(act).apply {
+        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(14), dp(10), dp(10), dp(10))
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 8f * d; setColor(0xFF262A30.toInt()); setStroke(dp(1), 0xFF3C434D.toInt())
+        }
+        isClickable = true; isFocusable = true
+        foreground = android.util.TypedValue().let { tv -> act.theme.resolveAttribute(android.R.attr.selectableItemBackground, tv, true); act.getDrawable(tv.resourceId) }
+        setOnClickListener { onClick() }
+    }
+
+    private fun editKey(onClick: () -> Unit) = Button(act).apply {
+        text = "✎"; textSize = 18f; minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0
+        Keys.style(this); setOnClickListener { onClick() }
+    }
+
+    private fun cardLp() = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) }
 
     private fun label(name: String) = if (name.isEmpty()) tr("Standard-Patch", "Default patch") else name
 
@@ -83,11 +103,7 @@ class PatchPanel(
             val chans = fx.firstOrNull()?.channels?.size ?: 0
             val first = fx.firstOrNull()?.address ?: e.address
             val last = fx.lastOrNull()?.let { it.address + it.channels.size - 1 } ?: e.address
-            val row = LinearLayout(act).apply {
-                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, dp(8), 0, dp(8))
-                setOnClickListener { editEntry(i) }
-            }
+            val row = card { editEntry(i) }
             val t = TextView(act).apply {
                 text = buildString {
                     append(e.name); if (e.count > 1) append("  ×").append(e.count)
@@ -95,12 +111,11 @@ class PatchPanel(
                     fx.firstOrNull()?.modeName?.let { if (it != "Standard") append(" · ").append(it) }
                     append(" · $chans ch · U${e.universe} · DMX $first–$last")
                 }
-                textSize = 14f
+                textSize = 15f; setLineSpacing(0f, 1.1f)
             }
             row.addView(t, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-            row.addView(TextView(act).apply { text = "✎"; textSize = 18f; setPadding(dp(12), 0, dp(4), 0) })
-            list.addView(row)
-            list.addView(View(act).apply { setBackgroundColor(0xFF333333.toInt()) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1))
+            row.addView(editKey { editEntry(i) }, LinearLayout.LayoutParams(dp(52), dp(48)))
+            list.addView(row, cardLp())
         }
         outputsSection(s)
         if (doc.groups.isNotEmpty()) {
@@ -134,12 +149,11 @@ class PatchPanel(
                 v == "artnet" -> tr("Standard (Einstellungen)", "Default (settings)")
                 else -> "$v – " + tr("geht auf Android nicht, Standard", "not on Android, default")
             }
-            list.addView(LinearLayout(act).apply {
-                orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, dp(8))
-                addView(TextView(act).apply { text = tr("Universum", "Universe") + " $u"; textSize = 14f }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
-                addView(TextView(act).apply { text = "$txt  ✎"; textSize = 14f })
-                setOnClickListener { editOutput(u, v) }
-            })
+            list.addView(card { editOutput(u, v) }.apply {
+                addView(TextView(act).apply { text = tr("Universum", "Universe") + " $u"; textSize = 15f }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(TextView(act).apply { text = txt; textSize = 15f; setPadding(0, 0, dp(10), 0) })
+                addView(editKey { editOutput(u, v) }, LinearLayout.LayoutParams(dp(52), dp(48)))
+            }, cardLp())
         }
     }
 
