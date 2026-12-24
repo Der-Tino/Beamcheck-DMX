@@ -288,7 +288,7 @@ class TinotronixScopeView @JvmOverloads constructor(
         ScopeDraw.knobDirt(c, KC.x, KC.y, BIG_R, 0xAB1C5ED5.toInt(), 1f)
         ScopeDraw.knobDirt(c, PW.x, PW.y, 11f, 0xD807AA98.toInt(), 1f)
 
-        drawEmblem(c, 64f, 38f, 22f)
+        drawEmblem(c, 66f, 35f, 25f)
 
         // bezel and tube
         for ((g, a) in listOf(4f to 14, 2.5f to 22, 1.2f to 30)) {
@@ -459,7 +459,7 @@ class TinotronixScopeView @JvmOverloads constructor(
         c.drawPath(sine, ScopeDraw.stroke)
         // slanted letters, rising and bowed
         val word = "TINOTRONIX"
-        val size = 6.8f * sc
+        val size = 7.6f * sc
         val slope = Math.toRadians(-20.0).toFloat()
         val adv = size * 0.62f
         val n = word.length
@@ -485,7 +485,7 @@ class TinotronixScopeView @JvmOverloads constructor(
                 val tgy = uy + upy * (-2f * bow * q / halfLen)
                 val ang = atan2(tgy, tgx)
                 val cx = ex + ux * sPos + upx * (bow * (1f - q * q) - bow * 0.5f)
-                val cy = ey + uy * sPos + upy * (bow * (1f - q * q) - bow * 0.5f) + 1.5f
+                val cy = ey + uy * sPos + upy * (bow * (1f - q * q) - bow * 0.5f) - 1f
                 for ((ofx, ofy) in offs) {
                     c.save()
                     c.translate(cx + ofx, cy + ofy)
@@ -499,8 +499,8 @@ class TinotronixScopeView @JvmOverloads constructor(
         tp.typeface = Typeface.MONOSPACE
         val mx = ex + er + 30f
         for (dxo in floatArrayOf(0f, 0.5f)) {
-            textAt(c, "DMX512", mx + dxo, PLATE_Y0 - 7f, 17f, ink, Align.LEFT)
-            textAt(c, "ART-NET MONITOR", mx + dxo * 0.6f, PLATE_Y0 + 10f, 10f, ink, Align.LEFT)
+            textAt(c, "DMX512", mx + dxo, PLATE_Y0 - 10f, 20f, ink, Align.LEFT)
+            textAt(c, "ART-NET MONITOR", mx + dxo * 0.6f, PLATE_Y0 + 9f, 11.5f, ink, Align.LEFT)
         }
     }
 
