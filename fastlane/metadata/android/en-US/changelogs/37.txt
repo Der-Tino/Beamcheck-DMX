@@ -1,0 +1,3 @@
+- Show: Scenes/Stage and Live/Edit as selector switches
+- Capture is a ⏺ key (long-press explains it)
+- Scene grid size moved to the settings; the header fits on one line

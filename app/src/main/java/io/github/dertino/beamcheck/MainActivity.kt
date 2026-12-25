@@ -1221,6 +1221,23 @@ class MainActivity : Activity() {
             setOnClickListener { onClick() }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(6) })
 
+        // scene grid size
+        box.addView(TextView(this).apply {
+            text = tr("SZENEN-RASTER", "SCENE GRID"); textSize = 13f; setTextColor(0xFFFFB300.toInt()); setPadding(0, pad, 0, dp(4))
+        })
+        val gridRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val gridKeys = ArrayList<Button>()
+        for ((v, label) in listOf(0 to tr("Auto", "Auto"), 4 to "4 × 4", 5 to "5 × 5", 6 to "6 × 6")) {
+            val b = Button(this).apply {
+                text = label; textSize = 15f
+                setOnClickListener { showPanel.gridSetting = v; gridKeys.forEachIndexed { k, kb -> Keys.style(kb, listOf(0, 4, 5, 6)[k] == v) } }
+            }
+            Keys.style(b, showPanel.gridSetting == v)
+            gridKeys.add(b)
+            gridRow.addView(b, LinearLayout.LayoutParams(0, dp(50), 1f).apply { marginEnd = dp(6) })
+        }
+        box.addView(gridRow)
+
         // which pages show up as tabs
         box.addView(TextView(this).apply {
             text = tr("TABS", "TABS"); textSize = 13f; setTextColor(0xFFFFB300.toInt()); setPadding(0, pad, 0, dp(4))

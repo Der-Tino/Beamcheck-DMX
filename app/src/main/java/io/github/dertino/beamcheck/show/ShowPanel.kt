@@ -49,10 +49,8 @@ class ShowPanel(
     private val stage = StageView(act)
     private var showStage = false
     private var gridSizeBtn: Button? = null
-    private lateinit var viewScenes: Button
-    private lateinit var viewStage: Button
-    private lateinit var liveBtn: Button
-    private lateinit var editModeBtn: Button
+    private lateinit var viewSwitch: Selector
+    private lateinit var modeSwitch: Selector
     private lateinit var arrangeBtn: Button
     private lateinit var groupBtn: Button
     private lateinit var editBar: LinearLayout
@@ -138,22 +136,22 @@ class ShowPanel(
         val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), 0, dp(6), 0) }
         fun lp(w: Int = ViewGroup.LayoutParams.WRAP_CONTENT, gap: Int = 6) = LinearLayout.LayoutParams(w, dp(46)).apply { marginStart = dp(gap) }
         // view: scenes or stage – two keys side by side
-        viewScenes = headBtn("▦ " + tr("Szenen", "Scenes")) { showStage = false; updateLeft() }
-        viewStage = headBtn("◉ " + tr("Bühne", "Stage")) { showStage = true; updateLeft() }
-        head.addView(viewScenes, lp(gap = 0)); head.addView(viewStage, lp(gap = 2))
+        // view and mode: selector switches, one position always set
+        viewSwitch = Selector(act, listOf("▦ " + tr("Szenen", "Scenes"), "◉ " + tr("Bühne", "Stage")), listOf(Keys.CYAN, Keys.CYAN)) { showStage = it == 1; updateLeft() }
+        head.addView(viewSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(50)))
         // mode: live or edit
-        liveBtn = headBtn("LIVE") { setEditMode(false) }
-        editModeBtn = headBtn("✎ EDIT") { setEditMode(true) }
-        head.addView(liveBtn, lp(gap = 14)); head.addView(editModeBtn, lp(gap = 2))
+        modeSwitch = Selector(act, listOf("LIVE", "✎ EDIT"), listOf(Keys.RED, Keys.CYAN)) { setEditMode(it == 1) }
+        head.addView(modeSwitch, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(50)).apply { marginStart = dp(12) })
         head.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
         recBtn = headBtn(captureLabel()) { recording = !recording; if (showStage) { showStage = false; updateLeft() }; refreshGrid() }
+        recBtn.textSize = 20f
+        recBtn.setOnLongClickListener { Toast.makeText(act, tr("Aufnehmen: speichert, was gerade läuft, auf ein Pad (überschreibt es).", "Capture: stores what is running now onto a pad (overwrites it)."), Toast.LENGTH_LONG).show(); true }
         arrangeBtn = headBtn("✥ " + tr("Anordnen", "Arrange")) {
             stage.arranging = !stage.arranging
             Keys.style(arrangeBtn, stage.arranging, Keys.CYAN)
         }
         groupBtn = headBtn("▣+ " + tr("Gruppe", "Group")) { groupFromSelection() }
         for (b in listOf(recBtn, arrangeBtn, groupBtn)) head.addView(b, lp())
-        head.addView(headBtn("▦") { pickGridSize() }.also { gridSizeBtn = it }, lp())
         head.addView(headBtn("💾") { onSaveShow() }, lp())
         head.addView(headBtn("?") { Help.show(act) }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(6) })
         gridBox.addView(HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; isFillViewport = true; addView(head) })
@@ -191,9 +189,8 @@ class ShowPanel(
     }
 
     private fun updateMode() {
-        if (!::liveBtn.isInitialized) return
-        Keys.style(liveBtn, !editMode, Keys.RED)
-        Keys.style(editModeBtn, editMode, Keys.CYAN)
+        if (!::modeSwitch.isInitialized) return
+        modeSwitch.select(if (editMode) 1 else 0)
         editBar.visibility = if (editMode) View.VISIBLE else View.GONE
         editInfo.text = tr("EDIT – die Ausgabe läuft unverändert weiter. Pad = bearbeiten (wird gleich gespeichert), + = neue Szene, lange drücken = umbenennen/löschen.",
             "EDIT – the output keeps running unchanged. Pad = edit it (saved as you go), + = new scene, long-press = rename/delete.")
@@ -202,12 +199,10 @@ class ShowPanel(
 
     /** Left side: scene pads or the stage. */
     private fun updateLeft() {
-        Keys.style(viewScenes, !showStage, Keys.CYAN)
-        Keys.style(viewStage, showStage, Keys.CYAN)
+        viewSwitch.select(if (showStage) 1 else 0)
         grid.visibility = if (showStage) View.GONE else View.VISIBLE
         stage.visibility = if (showStage) View.VISIBLE else View.GONE
         recBtn.visibility = if (showStage || editMode) View.GONE else View.VISIBLE
-        gridSizeBtn?.visibility = if (showStage) View.GONE else View.VISIBLE
         arrangeBtn.visibility = if (showStage) View.VISIBLE else View.GONE
         groupBtn.visibility = if (showStage) View.VISIBLE else View.GONE
         if (!showStage) { stage.arranging = false; Keys.style(arrangeBtn) }
@@ -340,7 +335,8 @@ class ShowPanel(
     }
 
     /** Stores the current look on the next pad tapped. */
-    private fun captureLabel() = if (act.resources.configuration.smallestScreenWidthDp >= 600) "● Capture as scene" else "● Capture"
+    /** Capture: store what is running now onto a pad (overwrites it). */
+    private fun captureLabel() = "⏺"
 
     /** Header buttons: big, clear symbols with a word next to them. */
     private fun headBtn(t: String, onClick: () -> Unit) = Button(act).apply {
@@ -659,7 +655,7 @@ class ShowPanel(
         grid.editing = editMode
         // states by colour, never by fading the button out
         Keys.style(recBtn, recording, Keys.RED, 0xFFFF7A7A.toInt())
-        recBtn.text = if (recording) "● " + tr("Pad antippen …", "Tap a pad …") else captureLabel()
+        recBtn.text = if (recording) "⏺ " + tr("Pad antippen …", "Tap a pad …") else captureLabel()
         grid.invalidate()
     }
 
@@ -697,6 +693,11 @@ class ShowPanel(
             }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
+
+    /** Scene grid: 0 = by screen size, else 4, 5 or 6 (set in the settings). */
+    var gridSetting: Int
+        get() = gridSize
+        set(v) { gridSize = if (v in 4..6) v else 0; applyGridSize(); save() }
 
     private fun pickGridSize() {
         val labels = arrayOf(tr("Automatisch", "Automatic"), "4 × 4", "5 × 5", "6 × 6")
