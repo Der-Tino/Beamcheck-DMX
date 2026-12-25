@@ -402,7 +402,8 @@ class ShowPanel(
                 val fx = selected(forColor)
                 engine.edit { l -> for (f in fx) { l.color[f.name] = c; l.colorFx.remove(f.name) } }
             }
-        }        buildPage()
+        }
+        buildPage()
     }
 
     private fun dimmerPage() {
