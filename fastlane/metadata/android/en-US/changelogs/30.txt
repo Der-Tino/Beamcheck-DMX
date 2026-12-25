@@ -1,0 +1,4 @@
+- Keys and pads look like a hardware controller: dark well with relief, black rubber keys, lit keys glow from the middle with a soft rim
+- The playing scene glows, stored scenes stay dimmed in their colour
+- Page keys in their own colour: colour cyan, dimmer pink, move green, beam orange
+- Palette: violet stays, UV is labelled, new black (off) key; lime green removed

@@ -31,7 +31,7 @@ class SceneGridView(ctx: Context) : View(ctx) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
 
     private fun cell(i: Int, r: RectF): RectF {
-        val gap = 5f * d
+        val gap = 4f * d
         val cw = (width - gap * (cols + 1)) / cols
         val ch = (height - gap * (rows + 1)) / rows
         val c = i % cols; val rr = i / cols
@@ -41,51 +41,29 @@ class SceneGridView(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val r = RectF()
-        val rad = 9f * d
-        val drop = 4f * d
         for (i in 0 until cols * rows) {
             cell(i, r)
             val it = items.getOrNull(i)
             val on = i == active
             if (it == null || !it.used) {
-                // empty slot: sunk into the panel
-                fill.shader = null
-                fill.color = 0xFF16181C.toInt()
-                c.drawRoundRect(r, rad, rad, fill)
-                stroke.strokeWidth = 1f * d
-                stroke.color = if (recording) 0xFFB03030.toInt() else 0xFF2A2E35.toInt()
-                c.drawRoundRect(r, rad, rad, stroke)
-                stroke.color = 0x14FFFFFF
-                c.drawLine(r.left + rad, r.bottom - 0.5f * d, r.right - rad, r.bottom - 0.5f * d, stroke)
+                // empty slot: unlit rubber pad
+                Keys.paint(c, r, d, null, radiusDp = 10f)
                 if (recording || editing) {
-                    text.textSize = min(24f * d, r.height() * 0.35f); text.color = if (recording) 0xFFB04040.toInt() else 0xFF555A62.toInt()
+                    text.textSize = min(24f * d, r.height() * 0.35f); text.color = if (recording) 0xFFD04848.toInt() else 0xFF6A7079.toInt()
                     c.drawText(if (recording) "●" else "+", r.centerX(), r.centerY() + text.textSize * 0.35f, text)
                 }
                 continue
             }
             val col = ShowEngine.display(it.color)
-            // a lit pad is the full colour, the others a darker version of it – still clearly the colour
-            val base = if (on) col else blend(col, 0xFF101010.toInt(), 0.55f)
-            // raised key: shadow, body with light top and dark bottom, top shine
-            val face = RectF(r.left, r.top, r.right, r.bottom - drop)
-            if (on) { face.offset(0f, drop * 0.6f) }
-            fill.shader = null
-            fill.color = 0xD0000000.toInt()
-            c.drawRoundRect(RectF(r.left, r.top + drop, r.right, r.bottom), rad, rad, fill)
-            fill.shader = LinearGradient(0f, face.top, 0f, face.bottom,
-                intArrayOf(blend(base, Color.WHITE, 0.28f), base, blend(base, Color.BLACK, 0.35f)), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-            c.drawRoundRect(face, rad, rad, fill)
-            fill.shader = null
-            stroke.strokeWidth = (if (on) 3f else 1.2f) * d
-            stroke.color = when {
-                recording -> 0xFFE04040.toInt()
-                on -> Color.WHITE
-                else -> blend(base, Color.WHITE, 0.25f)
+            // playing: lit up with a halo; stored: the same colour, dimmed – the light is behind the pad
+            Keys.paint(c, r, d, if ((col and 0xFFFFFF) == 0) null else col, dim = !on, glow = on, radiusDp = 10f)
+            if (recording) {
+                stroke.strokeWidth = 2f * d; stroke.color = 0xFFE04040.toInt()
+                c.drawRoundRect(r, 12f * d, 12f * d, stroke)
             }
-            c.drawRoundRect(face, rad, rad, stroke)
-            // name: big, centred, up to three lines
-            val ink = if (lum(base) > 0.55f) Color.BLACK else Color.WHITE
-            drawLabel(c, it.label, face, ink)
+            val inner = RectF(r.left + 4f * d, r.top + 4f * d, r.right - 4f * d, r.bottom - 4f * d)
+            val ink = if (on) Keys.ink(col) else Color.WHITE
+            drawLabel(c, it.label, inner, ink)
         }
     }
 

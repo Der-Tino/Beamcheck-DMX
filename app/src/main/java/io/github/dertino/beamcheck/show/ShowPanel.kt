@@ -184,7 +184,6 @@ class ShowPanel(
         val tabs = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(8), 0, 0) }
         for ((i, t) in listOf(tr("FARBE", "COLOUR"), "DIMMER", tr("BEWEGUNG", "MOVE"), tr("OPTIK", "BEAM")).withIndex()) {
             val b = smallBtn(t) { page = i; buildPage() }
-            b.typeface = android.graphics.Typeface.DEFAULT_BOLD
             pageTabs.add(b)
             tabs.addView(b, LinearLayout.LayoutParams(0, dp(48), 1f).apply { setMargins(dp(2), 0, dp(2), 0) })
         }
@@ -340,7 +339,8 @@ class ShowPanel(
     // ------------------------------------------------------------------ pages
 
     private fun buildPage() {
-        markSelected(pageTabs, page)
+        // page keys in their own colour, like COLOR FX / MOVE FX / BEAM FX on the W1
+        pageTabs.forEachIndexed { i, b -> Keys.style(b, i == page, Keys.PAGES[i], Keys.PAGES[i]) }
         pageBox.removeAllViews()
         when (page) {
             0 -> colorPage()
@@ -365,10 +365,15 @@ class ShowPanel(
             val r = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
             for (k in 0 until 8) {
                 val c = pal[row * 8 + k]
-                r.addView(View(act).apply {
+                r.addView(TextView(act).apply {
                     background = Keys.swatch(act, ShowEngine.display(c))
+                    gravity = Gravity.CENTER; textSize = 13f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    when (c) {
+                        ShowEngine.UV_COLOR -> { text = "UV"; setTextColor(0xFFFFFFFF.toInt()) }
+                        ShowEngine.BLACK -> { text = tr("AUS", "OFF"); setTextColor(0xFF9AA0A8.toInt()) }
+                    }
+                    isClickable = true
                     setOnClickListener { onPalette(c) }
-                    if (c == ShowEngine.UV_COLOR) contentDescription = "UV"
                 }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
             }
             pageBox.addView(r)
@@ -437,7 +442,7 @@ class ShowPanel(
                     val on = cur in cap.min..cap.max
                     row!!.addView(Button(act).apply {
                         text = cap.label; textSize = 12f; maxLines = 2; minHeight = 0; minimumHeight = 0
-                        Keys.style(this, on, Keys.CYAN)
+                        Keys.style(this, on, Keys.PAGE_BEAM)
                         setOnClickListener { setRaw(owners, k) { c -> c.caps.firstOrNull { it.label.equals(cap.label, true) } ?: c.caps.getOrNull(ch.caps.indexOf(cap)) }; buildPage() }
                     }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
                 }
@@ -478,7 +483,7 @@ class ShowPanel(
                 val type = row * 4 + k
                 r.addView(Button(act).apply {
                     text = names[type]; textSize = 14f; minHeight = 0; minimumHeight = 0
-                    Keys.style(this, type in running, Keys.CYAN)
+                    Keys.style(this, type in running, Keys.PAGES[page.coerceIn(0, 3)])
                     setOnClickListener { startFx(type, map, filter) }
                     setOnLongClickListener { Help.fx(act, page, type); true }
                 }, LinearLayout.LayoutParams(0, dp(50), 1f).apply { setMargins(dp(2), dp(2), dp(2), dp(2)) })
@@ -542,8 +547,7 @@ class ShowPanel(
         grid.recording = recording
         grid.editing = editing
         // states by colour, never by fading the button out
-        Keys.style(recBtn, recording, Keys.RED)
-        if (!recording) recBtn.setTextColor(0xFFFF7A7A.toInt())
+        Keys.style(recBtn, recording, Keys.RED, 0xFFFF7A7A.toInt())
         recBtn.text = if (recording) "● " + tr("Pad antippen …", "Tap a pad …") else captureLabel()
         Keys.style(editBtn, editing)
         grid.invalidate()

@@ -295,7 +295,7 @@ class ShowEngine {
             1 -> if (step(fx, b, n) % n == i) fx.colorA else fx.colorB                                    // chase
             2 -> if ((step(fx, b, 2) + i) % 2 == 0) fx.colorA else fx.colorB                               // alternate
             3 -> lerpColor(fx.colorA, fx.colorB, 0.5f - 0.5f * cos(2f * PI.toFloat() * p))                // fade A↔B
-            4 -> PALETTE[(hash(step(fx, b, 4), i) * PALETTE.size).toInt().coerceIn(0, PALETTE.size - 1)]  // random
+            4 -> RANDOM[(hash(step(fx, b, 4), i) * RANDOM.size).toInt().coerceIn(0, RANDOM.size - 1)]  // random
             5 -> if (p < fx.size.coerceIn(0.1f, 0.9f)) fx.colorA else fx.colorB                            // wave
             6 -> if ((i < n / 2) xor (step(fx, b, 1) % 2 == 1)) fx.colorA else fx.colorB                  // split
             7 -> lerpColor(fx.colorA, fx.colorB, (1f - frac(b / cycle(fx) * 4f)).pow(3) * fx.size)          // flash on beat
@@ -345,10 +345,15 @@ class ShowEngine {
         val DIVISIONS = floatArrayOf(0.25f, 0.5f, 1f, 2f, 4f, 8f, 16f, 32f)
         val DIVISION_LABELS = arrayOf("¼", "½", "1", "2", "4", "8", "16", "32")
         const val UV_COLOR = 0x6A00FF
+        /** 16 keys: colours, warm white, white, UV and black (= off). */
         val PALETTE = intArrayOf(
-            0xFF0000, 0xFF6000, 0xFFB000, 0xFFFF00, 0x80FF00, 0x00FF00, 0x00FF90, 0x00FFFF,
-            0x0080FF, 0x0000FF, 0x7000FF, 0xFF00FF, 0xFF0080, 0xFFD8A8, 0xFFFFFF, UV_COLOR,
+            0xFF0000, 0xFF6000, 0xFFB000, 0xFFFF00, 0x00FF00, 0x00FF90, 0x00FFFF, 0x0080FF,
+            0x0000FF, 0x7000FF, 0xFF00FF, 0xFF0080, 0xFFD8A8, 0xFFFFFF, UV_COLOR, BLACK,
         )
+        const val BLACK = 0x000000
+        /** What Random picks from: the real colours, no white, UV or black. */
+        val RANDOM = intArrayOf(0xFF0000, 0xFF6000, 0xFFB000, 0xFFFF00, 0x00FF00, 0x00FF90, 0x00FFFF, 0x0080FF,
+            0x0000FF, 0x7000FF, 0xFF00FF, 0xFF0080)
         val COLOR_FX_DE = arrayOf("Regenbogen", "Lauflicht", "Wechsel", "Überblenden", "Zufall", "Welle", "Hälften", "Flash")
         val COLOR_FX_EN = arrayOf("Rainbow", "Chase", "Alternate", "Fade", "Random", "Wave", "Split", "Flash")
         val BEAM_FX_DE = arrayOf("Lauflicht", "Welle", "Puls", "Funkeln", "Ping-Pong", "Gerade/Ungerade", "Rampe", "Beat-Strobe")
