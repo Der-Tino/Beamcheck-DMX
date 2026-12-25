@@ -143,15 +143,28 @@
                 android:text="@string/universe"
                 android:textSize="18sp" />
 
+            <Button
+                android:id="@+id/faderUniPrev"
+                android:layout_width="52dp"
+                android:layout_height="44dp"
+                android:layout_marginStart="8dp"
+                android:text="◀" />
+
             <EditText
                 android:id="@+id/universeEdit"
-                android:layout_width="96dp"
+                android:layout_width="64dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
+                android:gravity="center"
                 android:importantForAutofill="no"
                 android:inputType="number"
                 android:maxLength="5"
                 android:textSize="20sp" />
+
+            <Button
+                android:id="@+id/faderUniNext"
+                android:layout_width="52dp"
+                android:layout_height="44dp"
+                android:text="▶" />
 
             <Space
                 android:layout_width="0dp"
@@ -186,6 +199,7 @@
 
         <EditText
             android:id="@+id/targetEdit"
+            android:visibility="gone"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:digits="0123456789."
@@ -203,6 +217,8 @@
 
         <TextView
             android:id="@+id/targetText"
+            android:visibility="gone"
+            android:textColor="#FF8A65"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="8dp"
@@ -226,26 +242,36 @@
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
+                    <Space
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+
                     <Button
                         android:id="@+id/bankPrev"
                         android:layout_width="56dp"
-                        android:layout_height="44dp"
+                        android:layout_height="48dp"
                         android:text="◀" />
 
                     <TextView
                         android:id="@+id/bankLabel"
-                        android:layout_width="0dp"
+                        android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
+                        android:minWidth="170dp"
                         android:gravity="center"
-                        android:textSize="17sp"
+                        android:textSize="18sp"
                         android:textStyle="bold" />
 
                     <Button
                         android:id="@+id/bankNext"
                         android:layout_width="56dp"
-                        android:layout_height="44dp"
+                        android:layout_height="48dp"
                         android:text="▶" />
+
+                    <Space
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
 
                     <Button
                         android:id="@+id/bankFromPatch"
@@ -258,7 +284,7 @@
                 <io.github.dertino.beamcheck.FaderBankView
                     android:id="@+id/faderBank"
                     android:layout_width="match_parent"
-                    android:layout_height="300dp"
+                    android:layout_height="340dp"
                     android:layout_marginTop="6dp" />
 
                 <LinearLayout

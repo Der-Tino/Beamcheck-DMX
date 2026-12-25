@@ -29,6 +29,10 @@ class FaderBankView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet?
     /** Patch info per channel (1-based index into a 513 array): "PAR left 1\nRed" … */
     var labels: Array<String?> = arrayOfNulls(513)
     var onChange: ((channel: Int, value: Int) -> Unit)? = null
+    /** Flash keys held down (channels, 1-based): the channel goes to full while held. */
+    private val flashed = HashSet<Int>()
+    var onFlash: (() -> Unit)? = null
+    fun flashing(ch: Int) = ch in flashed
 
     private val d = resources.displayMetrics.density
     private val p = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -36,7 +40,8 @@ class FaderBankView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet?
     private val strip = RectF()
 
     private val top get() = 46f * d     // number + label
-    private val bottom get() = 30f * d  // value
+    private val bottom get() = 84f * d  // value + flash key
+    private val flashH get() = 50f * d
     private val capH get() = 26f * d
 
     private fun stripRect(i: Int, r: RectF): RectF {
@@ -56,9 +61,9 @@ class FaderBankView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet?
             val v = values[ch - 1]
             // strip panel
             p.shader = null
-            p.color = 0xFF1E2126.toInt()
+            p.color = 0xFF17191D.toInt()
             c.drawRoundRect(strip, 6f * d, 6f * d, p)
-            p.style = Paint.Style.STROKE; p.strokeWidth = 1f * d; p.color = 0xFF343A43.toInt()
+            p.style = Paint.Style.STROKE; p.strokeWidth = 1f * d; p.color = 0xFF3A414B.toInt()
             c.drawRoundRect(strip, 6f * d, 6f * d, p)
             p.style = Paint.Style.FILL
             // channel number and patch label
@@ -71,34 +76,46 @@ class FaderBankView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet?
             // groove with level fill
             val tt = trackTop(); val tb = trackBottom()
             val cx = strip.centerX()
-            p.color = 0xFF08090B.toInt()
-            c.drawRoundRect(cx - 3f * d, tt, cx + 3f * d, tb, 3f * d, 3f * d, p)
+            p.color = 0xFF000000.toInt()
+            c.drawRoundRect(cx - 3.5f * d, tt, cx + 3.5f * d, tb, 3.5f * d, 3.5f * d, p)
+            p.style = Paint.Style.STROKE; p.strokeWidth = 1f * d; p.color = 0xFF4A515B.toInt()
+            c.drawRoundRect(cx - 3.5f * d, tt, cx + 3.5f * d, tb, 3.5f * d, 3.5f * d, p)
+            p.style = Paint.Style.FILL
             val y = tb - (tb - tt) * v / 255f
             if (v > 0) {
                 p.color = 0xFFF0B53A.toInt()
                 c.drawRoundRect(cx - 2f * d, y, cx + 2f * d, tb, 2f * d, 2f * d, p)
             }
             // scale marks
-            p.color = 0xFF3A414B.toInt()
+            p.color = 0xFF6A727D.toInt()
             for (m in 0..10) {
                 val my = tb - (tb - tt) * m / 10f
                 val len = if (m % 5 == 0) 9f * d else 5f * d
                 c.drawRect(cx - 9f * d - len, my - 0.5f * d, cx - 9f * d, my + 0.5f * d, p)
             }
-            // desk cap: dark grey with a light line across
-            val cw = minOf(strip.width() * 0.62f, 40f * d)
+            // desk cap: light grey, ridged, a black line across – stands out from the dark strip
+            val cw = minOf(strip.width() * 0.7f, 46f * d)
             val cap = RectF(cx - cw / 2, y - capH / 2, cx + cw / 2, y + capH / 2)
-            p.color = 0x99000000.toInt()
-            c.drawRoundRect(RectF(cap.left, cap.top + 2f * d, cap.right, cap.bottom + 2f * d), 4f * d, 4f * d, p)
-            p.shader = LinearGradient(0f, cap.top, 0f, cap.bottom, intArrayOf(0xFF5A626D.toInt(), 0xFF3A414B.toInt(), 0xFF2A3038.toInt()), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            p.color = 0xCC000000.toInt()
+            c.drawRoundRect(RectF(cap.left - 1f * d, cap.top + 1f * d, cap.right + 1f * d, cap.bottom + 3.5f * d), 4f * d, 4f * d, p)
+            p.shader = LinearGradient(0f, cap.top, 0f, cap.bottom,
+                intArrayOf(0xFFF2F4F6.toInt(), 0xFFC4C9CF.toInt(), 0xFF9CA3AB.toInt(), 0xFFD9DDE1.toInt()), floatArrayOf(0f, 0.45f, 0.55f, 1f), Shader.TileMode.CLAMP)
             c.drawRoundRect(cap, 4f * d, 4f * d, p)
             p.shader = null
-            p.color = Color.WHITE
-            c.drawRect(cap.left + 3f * d, y - 1f * d, cap.right - 3f * d, y + 1f * d, p)
+            p.color = 0x33000000
+            for (g in listOf(-0.32f, -0.2f, 0.2f, 0.32f)) c.drawRect(cap.left + 3f * d, y + capH * g - 0.5f * d, cap.right - 3f * d, y + capH * g + 0.5f * d, p)
+            p.color = 0xFF111111.toInt()
+            c.drawRect(cap.left + 2f * d, y - 1.2f * d, cap.right - 2f * d, y + 1.2f * d, p)
             // value
-            t.typeface = Typeface.DEFAULT_BOLD; t.textSize = 17f * d
-            t.color = if (v > 0) Color.WHITE else 0xFF5C626B.toInt()
-            c.drawText(v.toString(), cx, height - 9f * d, t)
+            val fl = ch in flashed
+            t.typeface = Typeface.DEFAULT_BOLD; t.textSize = 18f * d
+            t.color = if (fl) 0xFFF0B53A.toInt() else if (v > 0) Color.WHITE else 0xFF6A727D.toInt()
+            c.drawText(if (fl) "255" else v.toString(), cx, height - flashH - 10f * d, t)
+            // flash key: hold = full
+            val fk = RectF(strip.left, height - flashH - 2f * d, strip.right, height.toFloat() - 2f * d)
+            io.github.dertino.beamcheck.show.Keys.paint(c, fk, d, if (fl) 0xFFF0B53A.toInt() else null, chosen = fl, radiusDp = 6f, inset = 4f, glow = 3f)
+            t.textSize = 13f * d; t.color = if (fl) 0xFF141414.toInt() else 0xFFE6E8EB.toInt()
+            c.drawText("FLASH", cx, fk.centerY() + 4.5f * d, t)
         }
     }
 
@@ -109,20 +126,34 @@ class FaderBankView @JvmOverloads constructor(ctx: Context, attrs: AttributeSet?
         return "$x…"
     }
 
-    private val grab = HashMap<Int, Int>()   // pointer → strip
+    private val grab = HashMap<Int, Int>()    // pointer → strip (fader)
+    private val flashBy = HashMap<Int, Int>() // pointer → channel (flash key)
 
     override fun onTouchEvent(e: MotionEvent): Boolean {
         parent?.requestDisallowInterceptTouchEvent(true)
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                val id = e.getPointerId(e.actionIndex)
                 val i = (e.getX(e.actionIndex) / (width.toFloat() / count)).toInt().coerceIn(0, count - 1)
-                grab[e.getPointerId(e.actionIndex)] = i
                 performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                set(i, e.getY(e.actionIndex))
+                if (e.getY(e.actionIndex) >= height - flashH - 4f * d) {
+                    val ch = start + i
+                    if (ch <= 512) { flashBy[id] = ch; flashed.add(ch); onFlash?.invoke(); invalidate() }
+                } else {
+                    grab[id] = i
+                    set(i, e.getY(e.actionIndex))
+                }
             }
             MotionEvent.ACTION_MOVE -> for (k in 0 until e.pointerCount) grab[e.getPointerId(k)]?.let { set(it, e.getY(k)) }
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> grab.clear()
-            MotionEvent.ACTION_POINTER_UP -> grab.remove(e.getPointerId(e.actionIndex))
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                grab.clear()
+                if (flashBy.isNotEmpty() || flashed.isNotEmpty()) { flashBy.clear(); flashed.clear(); onFlash?.invoke(); invalidate() }
+            }
+            MotionEvent.ACTION_POINTER_UP -> {
+                val id = e.getPointerId(e.actionIndex)
+                grab.remove(id)
+                flashBy.remove(id)?.let { ch -> if (ch !in flashBy.values) flashed.remove(ch); onFlash?.invoke(); invalidate() }
+            }
         }
         return true
     }

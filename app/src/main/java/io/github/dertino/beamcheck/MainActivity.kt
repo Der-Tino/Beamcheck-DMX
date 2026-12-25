@@ -175,6 +175,9 @@ class MainActivity : Activity() {
             if (::showPanel.isInitialized) showPanel.updateOutput()
         }
         setupFaderBank()
+        fun stepUni(d: Int) = universeEdit.setText((parseUniverse(universeEdit) + d).coerceIn(0, ArtNetSender.MAX_UNIVERSE).toString())
+        findViewById<Button>(R.id.faderUniPrev).setOnClickListener { stepUni(-1) }
+        findViewById<Button>(R.id.faderUniNext).setOnClickListener { stepUni(1) }
         findViewById<Button>(R.id.blackoutButton).setOnClickListener {
             bank.fill(0); faderBank.invalidate()
             lamps.forEach { it.dimmer = 0 }
@@ -658,11 +661,14 @@ class MainActivity : Activity() {
 
         if (target == null) {
             targetText.text = getString(if (manual.isNotEmpty()) R.string.invalid_ip else R.string.no_network)
+            targetText.visibility = View.VISIBLE
             return false
         }
         sender.network = local?.network
         sender.target = target
         targetText.text = getString(R.string.target_info, target.hostAddress, local?.name ?: "–")
+        // only problems are shown on the fader page; where it goes is in the line under the tabs
+        targetText.visibility = View.GONE
         return true
     }
 
@@ -672,7 +678,7 @@ class MainActivity : Activity() {
     /** Builds the 512-byte frame from the fader bank and the lamps. Same channel twice: highest value wins. */
     private fun pushDmx() {
         val frame = ByteArray(ArtNetSender.DMX_CHANNELS)
-        for (i in 0 until 512) frame[i] = bank[i].toByte()
+        for (i in 0 until 512) frame[i] = (if (::faderBank.isInitialized && faderBank.flashing(i + 1)) 255 else bank[i]).toByte()
         for (lamp in lamps) lamp.writeInto(frame)
         sender.setDmx(frame)
     }
@@ -1162,6 +1168,13 @@ class MainActivity : Activity() {
         box.addView(tabRow)
 
         section(R.string.set_sec_output)
+        box.addView(TextView(this).apply { text = tr("Ziel-IP für die Fader", "Target IP for the faders"); textSize = 15f; setPadding(0, dp(6), 0, 0) })
+        box.addView(EditText(this).apply {
+            setHint(R.string.target_hint); setText(targetEdit.text); textSize = 16f
+            inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789.")
+            addTextChangedListener(watcher { targetEdit.setText(text.toString()); saveState() })
+        })
         switch(R.string.set_continuous, sender.continuous) { sender.continuous = it }
         hint(R.string.set_continuous_hint)
         number(R.string.set_maxrate, sender.maxRateHz, 1..44) { sender.maxRateHz = it }
@@ -1493,6 +1506,7 @@ class MainActivity : Activity() {
         faderBank = findViewById(R.id.faderBank)
         faderBank.values = bank
         faderBank.onChange = { _, _ -> pushDmx(); updateSendInfo() }
+        faderBank.onFlash = { pushDmx() }
         findViewById<Button>(R.id.bankPrev).setOnClickListener { setBankStart(faderBank.start - faderBank.count) }
         findViewById<Button>(R.id.bankNext).setOnClickListener { setBankStart(faderBank.start + faderBank.count) }
         findViewById<Button>(R.id.bankFromPatch).setOnClickListener { bankFromPatch() }

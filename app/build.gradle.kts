@@ -11,8 +11,8 @@ android {
         applicationId = "io.github.dertino.tinodmx"
         minSdk = 26
         targetSdk = 35
-        versionCode = 32
-        versionName = "2.6.1"
+        versionCode = 33
+        versionName = "2.6.2"
     }
 
     // One fixed key for every build, so a new APK installs over the old one (updates keep the data).

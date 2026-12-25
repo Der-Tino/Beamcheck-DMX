@@ -1,0 +1,3 @@
+- Fader: FLASH key under every fader (hold = full)
+- Fader: light, ridged caps and clearer tracks – more contrast
+- Fader: tidier header – universe as ◀ 0 ▶, target IP moved to the settings, arrows next to the channel range
