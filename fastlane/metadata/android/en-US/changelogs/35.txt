@@ -1,0 +1,2 @@
+- Patch: groups section – create groups, tick their members (single devices or whole lines), rename, delete
+- Renaming or deleting a patch line keeps the groups in step

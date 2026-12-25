@@ -117,13 +117,85 @@ class PatchPanel(
             row.addView(editKey { editEntry(i) }, LinearLayout.LayoutParams(dp(52), dp(48)))
             list.addView(row, cardLp())
         }
+        groupsSection(s)
         outputsSection(s)
-        if (doc.groups.isNotEmpty()) {
-            list.addView(TextView(act).apply {
-                text = tr("Gruppen", "Groups") + ": " + doc.groups.joinToString(", ") { it.name }
-                alpha = 0.6f; textSize = 12f; setPadding(0, dp(12), 0, 0)
-            })
+    }
+
+    // ------------------------------------------------------------------ groups
+
+    /** Groups: one card each with its members; + Group; tap = rename / members / delete. */
+    private fun groupsSection(s: LoadedShow) {
+        val doc = s.doc
+        val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(18), 0, dp(2)) }
+        head.addView(TextView(act).apply { text = tr("GRUPPEN", "GROUPS"); textSize = 12f; alpha = 0.6f },
+            LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(btn(tr("+ Gruppe", "+ Group")) { editGroup(-1) }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(46)))
+        list.addView(head)
+        list.addView(TextView(act).apply {
+            text = tr("Gruppen erscheinen auf der Show-Seite neben den Geräten. Antippen = Name und Mitglieder ändern.",
+                "Groups show up on the Show page next to the fixtures. Tap = change name and members.")
+            textSize = 12f; alpha = 0.5f
+        })
+        if (doc.groups.isEmpty()) {
+            list.addView(TextView(act).apply { text = tr("Noch keine Gruppen.", "No groups yet."); alpha = 0.6f; setPadding(0, dp(8), 0, 0) })
+            return
         }
+        for ((gi, g) in doc.groups.withIndex()) {
+            val members = s.fixtures.filter { f -> inGroup(g, doc, f) }
+            list.addView(card { editGroup(gi) }.apply {
+                addView(TextView(act).apply {
+                    text = g.name + "\n" + (if (members.isEmpty()) tr("– leer –", "– empty –") else members.joinToString(", ") { it.name })
+                    textSize = 15f; setLineSpacing(0f, 1.1f)
+                }, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+                addView(editKey { editGroup(gi) }, LinearLayout.LayoutParams(dp(52), dp(48)))
+            }, cardLp())
+        }
+    }
+
+    private fun inGroup(g: Group, doc: PatchDoc, f: PatchedFixture): Boolean {
+        val e = doc.entries.getOrNull(f.entry) ?: return false
+        return g.members.any { m -> m.entry.equals(e.name, true) && (m.instances.isEmpty() || (f.instance + 1) in m.instances) }
+    }
+
+    /** New (gi = -1) or existing group: name and members as tick boxes, one per device. */
+    private fun editGroup(gi: Int) {
+        val s = show ?: return
+        val doc = s.doc
+        val g = doc.groups.getOrNull(gi)
+        val fx = s.fixtures
+        if (fx.isEmpty()) { toast(tr("Erst Geräte patchen.", "Patch some fixtures first.")); return }
+        val box = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        val name = EditText(act).apply {
+            hint = tr("Name, z. B. Links, Front, Movers", "Name, e.g. Left, Front, Movers")
+            setText(g?.name ?: ""); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        }
+        box.addView(name)
+        box.addView(TextView(act).apply { text = tr("Mitglieder", "Members"); alpha = 0.7f; setPadding(0, dp(10), 0, dp(4)) })
+        val checks = fx.map { f ->
+            android.widget.CheckBox(act).apply {
+                text = f.name; textSize = 16f
+                isChecked = g != null && inGroup(g, doc, f)
+                box.addView(this)
+            }
+        }
+        val dlg = AlertDialog.Builder(act).setTitle(if (g == null) tr("Neue Gruppe", "New group") else g.name)
+            .setView(ScrollView(act).apply { addView(box) })
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val n = name.text.toString().trim().ifEmpty { g?.name ?: tr("Gruppe", "Group") + " ${doc.groups.size + 1}" }
+                // members per patch line: whole line when all its devices are ticked, else the device numbers
+                val members = ArrayList<GroupMember>()
+                for ((ei, e) in doc.entries.withIndex()) {
+                    val mine = fx.withIndex().filter { (_, f) -> f.entry == ei }
+                    val on = mine.filter { (k, _) -> checks[k].isChecked }.map { (_, f) -> f.instance + 1 }
+                    if (on.isEmpty()) continue
+                    members.add(GroupMember(e.name, 1, if (on.size == mine.size) emptyList() else on))
+                }
+                if (g == null) doc.groups.add(Group(n, members)) else { g.name = n; g.members = members }
+                save(doc)
+            }
+            .setNegativeButton(android.R.string.cancel, null)
+        if (g != null) dlg.setNeutralButton(tr("Löschen", "Delete")) { _, _ -> doc.groups.removeAt(gi); save(doc) }
+        dlg.show()
     }
 
     // ------------------------------------------------------------------ outputs
@@ -322,11 +394,23 @@ class PatchPanel(
                 e.universe = uni.text.toString().toIntOrNull()?.coerceIn(0, 32767) ?: 0
                 e.address = addr.text.toString().toIntOrNull()?.coerceIn(1, 512) ?: 1
                 e.mode = if (modes.size > 1) mode?.name else e.mode
-                if (index == null) doc.entries.add(e) else doc.entries[index] = e
+                if (index == null) doc.entries.add(e) else {
+                    // renamed: groups follow the new name
+                    val old = doc.entries[index].name
+                    if (!old.equals(e.name, true)) doc.groups.forEach { g ->
+                        g.members = g.members.map { m -> if (m.entry.equals(old, true)) m.copy(entry = e.name) else m }
+                    }
+                    doc.entries[index] = e
+                }
                 save(doc)
             }
             .setNegativeButton(android.R.string.cancel, null)
-        if (index != null) b.setNeutralButton(tr("Löschen", "Delete")) { _, _ -> doc.entries.removeAt(index); save(doc) }
+        if (index != null) b.setNeutralButton(tr("Löschen", "Delete")) { _, _ ->
+            val gone = doc.entries.removeAt(index).name
+            // take it out of the groups too
+            doc.groups.forEach { g -> g.members = g.members.filterNot { it.entry.equals(gone, true) } }
+            save(doc)
+        }
         b.show()
     }
 
