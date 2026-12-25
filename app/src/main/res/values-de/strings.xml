@@ -152,4 +152,9 @@
     <string name="bank_from_patch">Aus dem Patch …</string>
     <string name="bank_label">Kanäle %1$d–%2$d</string>
     <string name="fader_info_off">Aus: Die Fader senden nichts. Test oder Halten wählen.</string>
+    <string name="fader_add_fixture">+ Gerät</string>
+    <string name="fader_add_channels">+ Kanäle</string>
+    <string name="fader_clear">Fader leeren</string>
+    <string name="fader_undo">↶ Rückgängig</string>
+    <string name="fader_empty">Noch keine Fader – oben ein Gerät oder Kanäle hinzufügen.</string>
 </resources>

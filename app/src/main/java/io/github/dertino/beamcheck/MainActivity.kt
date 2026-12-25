@@ -1037,6 +1037,7 @@ class MainActivity : Activity() {
 
     private fun faderJson(): String = JSONObject().apply {
         put("universe", universeEdit.text.toString())
+        put("layout", FaderGroup.listToJson(faderGroups))
         put("rows", rowsString())
         put("lamps", Lamp.listToJson(lamps))
         put("presets", loadPresetList())
@@ -1502,34 +1503,160 @@ class MainActivity : Activity() {
         if (::faderBank.isInitialized) faderBank.invalidate()
     }
 
+    /** The fader layout: groups of faders (a fixture, or free channels). */
+    private var faderGroups: MutableList<FaderGroup> = ArrayList()
+    private var undoGroups: List<FaderGroup>? = null
+    private var undoValues: IntArray? = null
+
     private fun setupFaderBank() {
         faderBank = findViewById(R.id.faderBank)
         faderBank.values = bank
         faderBank.onChange = { _, _ -> pushDmx(); updateSendInfo() }
         faderBank.onFlash = { pushDmx() }
-        findViewById<Button>(R.id.bankPrev).setOnClickListener { setBankStart(faderBank.start - faderBank.count) }
-        findViewById<Button>(R.id.bankNext).setOnClickListener { setBankStart(faderBank.start + faderBank.count) }
-        findViewById<Button>(R.id.bankFromPatch).setOnClickListener { bankFromPatch() }
-        faderBank.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ ->
-            if (r - l != or - ol) {
-                // 8 faders, 16 on wide screens
-                val n = if ((r - l) / resources.displayMetrics.density >= 900) 16 else 8
-                if (n != faderBank.count) { faderBank.count = n; setBankStart(faderBank.start) }
-            }
+        faderBank.onGroupTap = { groupMenu(it) }
+        faderBank.onStripTap = { g, ch -> stripMenu(g, ch) }
+        findViewById<Button>(R.id.faderAddFixture).setOnClickListener { addFixtureFaders() }
+        findViewById<Button>(R.id.faderAddChannels).setOnClickListener { addChannelFaders() }
+        findViewById<Button>(R.id.faderClear).setOnClickListener { clearOrUndo() }
+        faderGroups = FaderGroup.listFromJson(prefs.getString(KEY_FADER_LAYOUT, null))
+            ?: mutableListOf(FaderGroup(tr("Kanäle 1–16", "Channels 1–16"), (1..16).toMutableList(), MutableList(16) { "" }))
+        applyFaderLayout(save = false)
+    }
+
+    private fun applyFaderLayout(save: Boolean = true) {
+        faderBank.groups = faderGroups
+        if (save) prefs.edit().putString(KEY_FADER_LAYOUT, FaderGroup.listToJson(faderGroups).toString()).apply()
+    }
+
+    /** Clear: no faders, all at 0. Pressed again within 6 s = undo. */
+    private fun clearOrUndo() {
+        val btn = findViewById<Button>(R.id.faderClear)
+        val g = undoGroups; val v = undoValues
+        if (g != null && v != null) {
+            faderGroups = g.toMutableList(); v.copyInto(bank)
+            undoGroups = null; undoValues = null
+            btn.setText(R.string.fader_clear)
+        } else {
+            undoGroups = faderGroups.toList(); undoValues = bank.copyOf()
+            faderGroups = ArrayList(); bank.fill(0)
+            btn.setText(R.string.fader_undo)
+            btn.postDelayed({ undoGroups = null; undoValues = null; btn.setText(R.string.fader_clear) }, 6000)
         }
-        setBankStart(prefs.getInt(KEY_BANK_START, 1))
+        applyFaderLayout()
+        pushDmx(); updateSendInfo()
     }
 
-    private fun setBankStart(s: Int) {
-        val n = faderBank.count
-        // whole pages: 1–8, 9–16 …
-        val start = (((s - 1).coerceIn(0, 511)) / n) * n + 1
-        faderBank.start = start
-        findViewById<TextView>(R.id.bankLabel).text = getString(R.string.bank_label, start, minOf(512, start + n - 1))
-        prefs.edit().putInt(KEY_BANK_START, start).apply()
+    private fun nextFreeChannel(): Int = (faderGroups.flatMap { it.channels }.maxOrNull() ?: 0) + 1
+
+    /** + Channels: a run of free faders, from channel … how many. */
+    private fun addChannelFaders() {
+        val box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(8), dp(20), 0) }
+        fun field(label: String, value: Int) = EditText(this).apply {
+            inputType = InputType.TYPE_CLASS_NUMBER; setText(value.toString()); selectAll()
+            box.addView(TextView(this@MainActivity).apply { text = label; alpha = 0.7f })
+            box.addView(this)
+        }
+        val from = field(tr("Ab Kanal", "From channel"), nextFreeChannel().coerceAtMost(512))
+        val count = field(tr("Anzahl", "How many"), 8)
+        AlertDialog.Builder(this).setTitle(R.string.fader_add_channels).setView(box)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val a = from.text.toString().toIntOrNull()?.coerceIn(1, 512) ?: return@setPositiveButton
+                val n = (count.text.toString().toIntOrNull() ?: 8).coerceIn(1, 512 - a + 1)
+                val chans = (a until a + n).toMutableList()
+                faderGroups.add(FaderGroup(tr("Kanäle", "Channels") + " $a–${a + n - 1}", chans, MutableList(n) { "" }))
+                applyFaderLayout(); scrollFadersToEnd()
+            }.setNegativeButton(android.R.string.cancel, null).show()
     }
 
-    /** What the patch has on each channel of the fader universe, shown above the faders. */
+    /** + Fixture: one from the patch (its address), or any type from the library at an address you give. */
+    private fun addFixtureFaders() {
+        val fx = currentShow?.fixtures.orEmpty()
+        val items = fx.map { "${it.name}  ·  U${it.universe} · DMX ${it.address}–${it.address + it.channels.size - 1}" } +
+            tr("Anderes Gerät aus der Bibliothek …", "Other fixture from the library …")
+        AlertDialog.Builder(this).setTitle(R.string.fader_add_fixture)
+            .setItems(items.toTypedArray()) { _, w ->
+                if (w < fx.size) {
+                    val f = fx[w]
+                    if (f.universe != parseUniverse(universeEdit)) {
+                        universeEdit.setText(f.universe.toString())
+                        Toast.makeText(this, tr("Fader-Universum auf ${f.universe} gestellt", "Fader universe set to ${f.universe}"), Toast.LENGTH_SHORT).show()
+                    }
+                    addFixtureGroup(f.name, f.address, f.channels)
+                } else {
+                    patchPanel.pickFixture(tr("Gerät für die Fader", "Fixture for the faders")) { _, type -> pickModeAndAddress(type) }
+                }
+            }.show()
+    }
+
+    private fun pickModeAndAddress(type: io.github.dertino.beamcheck.show.FixtureType) {
+        fun ask(mode: io.github.dertino.beamcheck.show.FixtureMode) {
+            val e = EditText(this).apply { inputType = InputType.TYPE_CLASS_NUMBER; setText(nextFreeChannel().coerceAtMost(512).toString()); selectAll() }
+            AlertDialog.Builder(this).setTitle(tr("Startadresse", "Start address") + " · ${mode.channels.size} ch").setView(e)
+                .setPositiveButton(android.R.string.ok) { _, _ ->
+                    val a = e.text.toString().toIntOrNull()?.coerceIn(1, 512) ?: return@setPositiveButton
+                    addFixtureGroup(type.name, a, mode.channels)
+                }.setNegativeButton(android.R.string.cancel, null).show()
+        }
+        if (type.modes.size <= 1) type.modes.firstOrNull()?.let { ask(it) }
+        else AlertDialog.Builder(this).setTitle(tr("Modus", "Mode"))
+            .setItems(type.modes.map { "${it.name} (${it.channels.size} ch)" }.toTypedArray()) { _, w -> ask(type.modes[w]) }.show()
+    }
+
+    private fun addFixtureGroup(name: String, address: Int, chans: List<io.github.dertino.beamcheck.show.FixtureChannel>) {
+        val idx = chans.indices.filter { address + it in 1..512 }
+        faderGroups.add(FaderGroup(name, idx.map { address + it }.toMutableList(),
+            idx.map { chans[it].label.ifBlank { chans[it].kind.label() } }.toMutableList()))
+        applyFaderLayout(); scrollFadersToEnd()
+    }
+
+    private fun scrollFadersToEnd() {
+        val sv = findViewById<HorizontalScrollView>(R.id.faderScroll)
+        sv.post { sv.fullScroll(View.FOCUS_RIGHT) }
+    }
+
+    /** Tap on a group bar: rename, move, all to 0, remove. */
+    private fun groupMenu(gi: Int) {
+        val g = faderGroups.getOrNull(gi) ?: return
+        val opts = arrayOf(tr("Umbenennen", "Rename"), tr("Nach links", "Move left"), tr("Nach rechts", "Move right"),
+            tr("Alle auf 0", "All to 0"), tr("Gruppe entfernen", "Remove group"))
+        AlertDialog.Builder(this).setTitle(g.name).setItems(opts) { _, w ->
+            when (w) {
+                0 -> {
+                    val e = EditText(this).apply { setText(g.name); selectAll() }
+                    AlertDialog.Builder(this).setTitle(opts[0]).setView(e)
+                        .setPositiveButton(android.R.string.ok) { _, _ -> g.name = e.text.toString().trim().ifEmpty { g.name }; applyFaderLayout(); faderBank.invalidate() }
+                        .setNegativeButton(android.R.string.cancel, null).show()
+                }
+                1 -> if (gi > 0) { faderGroups.add(gi - 1, faderGroups.removeAt(gi)); applyFaderLayout() }
+                2 -> if (gi < faderGroups.size - 1) { faderGroups.add(gi + 1, faderGroups.removeAt(gi)); applyFaderLayout() }
+                3 -> { g.channels.forEach { bank[it - 1] = 0 }; faderBank.invalidate(); pushDmx() }
+                4 -> { g.channels.forEach { ch -> if (faderGroups.none { it !== g && ch in it.channels }) bank[ch - 1] = 0 }
+                    faderGroups.removeAt(gi); applyFaderLayout(); pushDmx() }
+            }
+        }.show()
+    }
+
+    /** Tap on a fader's number: name it or remove just this fader. */
+    private fun stripMenu(gi: Int, ch: Int) {
+        val g = faderGroups.getOrNull(gi) ?: return
+        val k = g.channels.indexOf(ch).takeIf { it >= 0 } ?: return
+        AlertDialog.Builder(this).setTitle(tr("Kanal", "Channel") + " $ch")
+            .setItems(arrayOf(tr("Beschriften", "Label"), tr("Fader entfernen", "Remove fader"))) { _, w ->
+                if (w == 0) {
+                    val e = EditText(this).apply { setText(g.labels.getOrNull(k).orEmpty()); hint = "Red, Dimmer, Pan …" }
+                    AlertDialog.Builder(this).setTitle(tr("Beschriften", "Label")).setView(e)
+                        .setPositiveButton(android.R.string.ok) { _, _ -> g.labels[k] = e.text.toString().trim(); applyFaderLayout() }
+                        .setNegativeButton(android.R.string.cancel, null).show()
+                } else {
+                    g.channels.removeAt(k); g.labels.removeAt(k)
+                    if (faderGroups.none { ch in it.channels }) bank[ch - 1] = 0
+                    if (g.channels.isEmpty()) faderGroups.removeAt(gi)
+                    applyFaderLayout(); pushDmx()
+                }
+            }.show()
+    }
+
+    /** What the patch has on each channel of the fader universe, for faders without their own label. */
     private fun updateBankLabels() {
         if (!::faderBank.isInitialized) return
         val labels = arrayOfNulls<String>(513)
@@ -1540,21 +1667,7 @@ class MainActivity : Activity() {
                 if (a in 1..512) labels[a] = f.name + "\n" + ch.label.ifBlank { ch.kind.label() }
             }
         }
-        faderBank.labels = labels
-        faderBank.invalidate()
-    }
-
-    /** Jump to a patched device: its universe and the fader page with its first channel. */
-    private fun bankFromPatch() {
-        val fx = currentShow?.fixtures.orEmpty()
-        if (fx.isEmpty()) { Toast.makeText(this, tr("Im Patch sind noch keine Geräte.", "No fixtures in the patch yet."), Toast.LENGTH_SHORT).show(); return }
-        AlertDialog.Builder(this).setTitle(R.string.bank_from_patch)
-            .setItems(fx.map { "${it.name}  ·  U${it.universe} · DMX ${it.address}–${it.address + it.channels.size - 1}" }.toTypedArray()) { _, w ->
-                val f = fx[w]
-                universeEdit.setText(f.universe.toString())
-                setBankStart(f.address)
-                updateBankLabels()
-            }.show()
+        faderBank.patchLabels = labels
     }
 
     // --- Persistence -------------------------------------------------------
@@ -1648,7 +1761,7 @@ class MainActivity : Activity() {
         private const val STALE_MS = 3000L
         private const val KEY_COLUMNS = "monitor_columns"
         private const val KEY_EXTRA_TABS = "extra_tabs"
-        private const val KEY_BANK_START = "bank_start"
+        private const val KEY_FADER_LAYOUT = "fader_layout"
         private const val FADER_OFF = 0
         private const val FADER_TEST = 1
         private const val FADER_HOLD = 2

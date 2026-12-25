@@ -153,4 +153,9 @@
     <string name="bank_from_patch">From patch …</string>
     <string name="bank_label">Channels %1$d–%2$d</string>
     <string name="fader_info_off">Off: the faders send nothing. Choose Test or Hold.</string>
+    <string name="fader_add_fixture">+ Fixture</string>
+    <string name="fader_add_channels">+ Channels</string>
+    <string name="fader_clear">Clear faders</string>
+    <string name="fader_undo">↶ Undo</string>
+    <string name="fader_empty">No faders yet – add a fixture or channels above.</string>
 </resources>

@@ -235,57 +235,51 @@
                 android:layout_height="wrap_content"
                 android:orientation="vertical">
 
-                <!-- channel bank: 8 (or 16) vertical faders -->
+                <!-- fader layout: groups of vertical faders (a fixture, or free channels) -->
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:gravity="center_vertical"
                     android:orientation="horizontal">
 
-                    <Space
-                        android:layout_width="0dp"
-                        android:layout_height="0dp"
-                        android:layout_weight="1" />
-
                     <Button
-                        android:id="@+id/bankPrev"
-                        android:layout_width="56dp"
-                        android:layout_height="48dp"
-                        android:text="◀" />
-
-                    <TextView
-                        android:id="@+id/bankLabel"
+                        android:id="@+id/faderAddFixture"
                         android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:minWidth="170dp"
-                        android:gravity="center"
-                        android:textSize="18sp"
-                        android:textStyle="bold" />
-
-                    <Button
-                        android:id="@+id/bankNext"
-                        android:layout_width="56dp"
                         android:layout_height="48dp"
-                        android:text="▶" />
-
-                    <Space
-                        android:layout_width="0dp"
-                        android:layout_height="0dp"
-                        android:layout_weight="1" />
+                        android:text="@string/fader_add_fixture" />
 
                     <Button
-                        android:id="@+id/bankFromPatch"
+                        android:id="@+id/faderAddChannels"
                         android:layout_width="wrap_content"
-                        android:layout_height="44dp"
+                        android:layout_height="48dp"
                         android:layout_marginStart="8dp"
-                        android:text="@string/bank_from_patch" />
+                        android:text="@string/fader_add_channels" />
+
+                    <Space
+                        android:layout_width="0dp"
+                        android:layout_height="0dp"
+                        android:layout_weight="1" />
+
+                    <Button
+                        android:id="@+id/faderClear"
+                        android:layout_width="wrap_content"
+                        android:layout_height="48dp"
+                        android:text="@string/fader_clear" />
                 </LinearLayout>
 
-                <io.github.dertino.beamcheck.FaderBankView
-                    android:id="@+id/faderBank"
+                <HorizontalScrollView
+                    android:id="@+id/faderScroll"
                     android:layout_width="match_parent"
-                    android:layout_height="340dp"
-                    android:layout_marginTop="6dp" />
+                    android:layout_height="370dp"
+                    android:layout_marginTop="6dp"
+                    android:fillViewport="true"
+                    android:scrollbars="horizontal">
+
+                    <io.github.dertino.beamcheck.FaderBankView
+                        android:id="@+id/faderBank"
+                        android:layout_width="wrap_content"
+                        android:layout_height="match_parent" />
+                </HorizontalScrollView>
 
                 <LinearLayout
                     android:layout_width="match_parent"

@@ -1,0 +1,4 @@
+- Fader page builds your own desk: + Fixture (from the patch, or any library fixture at a start address) and + Channels add groups of faders
+- Each group has a bar with its name over its faders; tap it to rename, move, zero or remove; tap a fader's number to label or remove it
+- Fader functions in colour (red, green, blue …), level fill in the same colour
+- Clear faders in one tap, tap again within 6 s to undo

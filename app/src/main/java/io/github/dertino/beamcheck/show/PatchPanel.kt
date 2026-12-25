@@ -210,7 +210,12 @@ class PatchPanel(
     }
 
     /** Search: own fixtures and templates first, then the QLC+ library. */
-    private fun addFixture() {
+    private fun addFixture() = pickFixture(tr("Gerät hinzufügen", "Add fixture")) { id, type ->
+        entryDialog(null, PatchEntry(type.name.take(30), id, 0, 1), type)
+    }
+
+    /** Fixture search (own / templates / QLC+ library); [onPicked] gets its id and type. */
+    fun pickFixture(title: String, onPicked: (String, FixtureType) -> Unit) {
         val layout = LinearLayout(act).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(8), dp(12), 0) }
         val search = EditText(act).apply { hint = tr("Suchen: Hersteller, Modell, Typ …", "Search: manufacturer, model, type …"); inputType = InputType.TYPE_CLASS_TEXT }
         val status = TextView(act).apply { textSize = 12f; alpha = 0.6f }
@@ -235,7 +240,7 @@ class PatchPanel(
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
             override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
         })
-        val dialog = AlertDialog.Builder(act).setTitle(tr("Gerät hinzufügen", "Add fixture")).setView(layout)
+        val dialog = AlertDialog.Builder(act).setTitle(title).setView(layout)
             .setNegativeButton(android.R.string.cancel, null).create()
         lv.setOnItemClickListener { _, _, pos, _ ->
             val c = adapter.getItem(pos) ?: return@setOnItemClickListener
@@ -244,7 +249,7 @@ class PatchPanel(
                 if (c.lib != null) lib!!.type(c.lib) else store.ownTypes()[c.id]
             } catch (e: Exception) { null }
             if (type == null) { toast(tr("Gerät nicht lesbar", "Could not read this fixture")); return@setOnItemClickListener }
-            entryDialog(null, PatchEntry(type.name.take(30), c.id, 0, 1), type)
+            onPicked(c.id, type)
         }
         dialog.show()
         refresh()
