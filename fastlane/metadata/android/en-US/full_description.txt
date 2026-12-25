@@ -19,6 +19,8 @@ Pick an Art-Net universe, add the channels you need and move the faders. That's 
 </ul>
 
 <b>Free and open source</b>
+Runs on Android 8.0 and newer, Android 10 or newer recommended.
+
 No ads, no tracking, no account, no internet access beyond your local network. Licensed under GPL-3.0-or-later.
 
 Note: Art-Net counts universes from 0. Some lighting software shows Art-Net universe 0 as "Universe 1".

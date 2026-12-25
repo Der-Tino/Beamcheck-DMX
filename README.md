@@ -85,7 +85,16 @@ No ads, no tracking, no account.
 
 Download the latest APK from the [Releases](https://github.com/Der-Tino/TinoDMX/releases) page and open it on your phone. Android will ask you to allow installing apps from this source once.
 
-Requires Android 8.0 or newer.
+### Android versions
+
+| Android | |
+| --- | --- |
+| 10 and newer | **Recommended.** Everything works, incl. Wi-Fi low-latency mode for steady Art-Net receiving. |
+| 9 | Works fully. Wi-Fi uses the older high-performance mode, so the monitor can be a little less steady on some phones. |
+| 8.0 / 8.1 | Works. Without the glow around the playing scene and without notch handling in fullscreen; Wi-Fi as on Android 9. |
+| 7 and older | Not supported, the app won't install. |
+
+Tested so far in BlueStacks (Android emulator); reports from real devices are welcome.
 
 ## Quick start
 
