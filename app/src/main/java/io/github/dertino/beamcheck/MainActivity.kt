@@ -34,6 +34,7 @@ import android.view.WindowManager
 import android.widget.Button
 import android.widget.CheckBox
 import android.widget.EditText
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.RadioButton
 import android.widget.RadioGroup
@@ -47,23 +48,16 @@ import org.json.JSONObject
 
 class MainActivity : Activity() {
 
-    private class ChannelRow(
-        val view: View,
-        val channelEdit: EditText,
-        val seek: SeekBar,
-        val valueText: TextView,
-    ) {
-        fun channel(): Int? = channelEdit.text.toString().toIntOrNull()?.takeIf { it in 1..512 }
-    }
-
     private val sender = ArtNetSender()
     private val monitor = ArtNetMonitor()
-    private val rows = mutableListOf<ChannelRow>()
+    /** Fader bank: the 512 channel values set with the vertical faders. */
+    private val bank = IntArray(512)
+    private lateinit var faderBank: FaderBankView
+    private var currentShow: LoadedShow? = null
     private val ui = Handler(Looper.getMainLooper())
 
     // Fader page
     private lateinit var faderPage: View
-    private lateinit var rowsContainer: LinearLayout
     private lateinit var universeEdit: EditText
     private lateinit var targetEdit: EditText
     private lateinit var targetText: TextView
@@ -122,7 +116,6 @@ class MainActivity : Activity() {
         setupWindow()
 
         faderPage = findViewById(R.id.faderPage)
-        rowsContainer = findViewById(R.id.rowsContainer)
         universeEdit = findViewById(R.id.universeEdit)
         targetEdit = findViewById(R.id.targetEdit)
         targetText = findViewById(R.id.targetText)
@@ -170,22 +163,20 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.settingsButton).setOnClickListener {
             if (currentTab == TAB_SETTINGS) showTab(previousTab) else { buildSettings(); showTab(TAB_SETTINGS) }
         }
-        findViewById<Button>(R.id.faderModeTest).setOnClickListener { setFaderHold(false) }
-        findViewById<Button>(R.id.faderModeHold).setOnClickListener { setFaderHold(true) }
+        findViewById<Button>(R.id.faderModeOff).setOnClickListener { setFaderMode(FADER_OFF) }
+        findViewById<Button>(R.id.faderModeTest).setOnClickListener { setFaderMode(FADER_TEST) }
+        findViewById<Button>(R.id.faderModeHold).setOnClickListener { setFaderMode(FADER_HOLD) }
 
         // --- fader page ---
-        universeEdit.addTextChangedListener(watcher { sender.universe = parseUniverse(universeEdit) })
+        universeEdit.addTextChangedListener(watcher { sender.universe = parseUniverse(universeEdit); updateBankLabels() })
         targetEdit.addTextChangedListener(watcher { updateTarget() })
         sendSwitch.setOnCheckedChangeListener { _, on ->
             if (on) startSending() else stopSending()
             if (::showPanel.isInitialized) showPanel.updateOutput()
         }
-        findViewById<Button>(R.id.addButton).setOnClickListener {
-            addRow(nextChannel(), 0)
-            pushDmx()
-        }
+        setupFaderBank()
         findViewById<Button>(R.id.blackoutButton).setOnClickListener {
-            rows.forEach { it.seek.progress = 0 }
+            bank.fill(0); faderBank.invalidate()
             lamps.forEach { it.dimmer = 0 }
             lampDims.forEach { it.progress = 0 }
             refreshLampSwatches()
@@ -393,6 +384,8 @@ class MainActivity : Activity() {
         Thread {
             val s: LoadedShow? = try { config.load(name) } catch (e: Exception) { null }
             runOnUiThread {
+                currentShow = s
+                updateBankLabels()
                 showPanel.setShow(s)
                 patchPanel.setShow(name, s)
             }
@@ -532,6 +525,7 @@ class MainActivity : Activity() {
 
     private fun showTab(tab: Int) {
         if (tab != currentTab && currentTab != TAB_SCOPE && currentTab != TAB_SETTINGS) previousTab = currentTab
+        if (currentTab == TAB_FADER && tab != TAB_FADER && faderMode == FADER_TEST) faderMode = FADER_OFF
         currentTab = tab
         findViewById<View>(R.id.settingsPage).visibility = if (tab == TAB_SETTINGS) View.VISIBLE else View.GONE
         findViewById<View>(R.id.settingsButton).alpha = if (tab == TAB_SETTINGS) 1f else 0.75f
@@ -675,14 +669,10 @@ class MainActivity : Activity() {
     private fun parseUniverse(edit: EditText): Int =
         edit.text.toString().toIntOrNull()?.coerceIn(0, ArtNetSender.MAX_UNIVERSE) ?: 0
 
-    /** Builds the 512-byte frame from all rows. Same channel twice: highest value wins. */
+    /** Builds the 512-byte frame from the fader bank and the lamps. Same channel twice: highest value wins. */
     private fun pushDmx() {
         val frame = ByteArray(ArtNetSender.DMX_CHANNELS)
-        for (row in rows) {
-            val ch = row.channel() ?: continue
-            val value = row.seek.progress
-            if (value > (frame[ch - 1].toInt() and 0xFF)) frame[ch - 1] = value.toByte()
-        }
+        for (i in 0 until 512) frame[i] = bank[i].toByte()
         for (lamp in lamps) lamp.writeInto(frame)
         sender.setDmx(frame)
     }
@@ -766,7 +756,7 @@ class MainActivity : Activity() {
         dmxGrid.columnSetting = prefs.getInt(KEY_COLUMNS, 0)
         updateColumnsButton()
         columnsButton.setOnClickListener {
-            val next = when (dmxGrid.columnSetting) { 0 -> 8; 8 -> 16; else -> 0 }
+            val next = when (dmxGrid.columnSetting) { 0 -> 8; 8 -> 16; 16 -> 32; else -> 0 }
             dmxGrid.columnSetting = next
             prefs.edit().putInt(KEY_COLUMNS, next).apply()
             updateColumnsButton()
@@ -781,7 +771,7 @@ class MainActivity : Activity() {
     /** Keeps the sender/node lists short so the grid keeps its space. */
     private fun capHeight(id: Int, items: Int) {
         val v = findViewById<View>(id)
-        val h = if (items > 4) dp(96) else ViewGroup.LayoutParams.WRAP_CONTENT
+        val h = if (items > 4) dp(200) else ViewGroup.LayoutParams.WRAP_CONTENT
         if (v.layoutParams.height != h) { v.layoutParams = v.layoutParams.apply { height = h } }
     }
 
@@ -888,39 +878,57 @@ class MainActivity : Activity() {
         shownDevices = sig
         sourcesList.removeAllViews()
         if (ips.isEmpty()) { sourcesList.addView(TextView(this).apply { setText(R.string.none_yet); alpha = 0.6f }); return }
-        val pad = dp(4)
-        for (ip in ips) {
+        // a real table: header, one row per device, columns lined up
+        val table = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GradientDrawable().apply { cornerRadius = dp(6).toFloat(); setColor(0xFF1E2126.toInt()); setStroke(dp(1), 0xFF3A414B.toInt()) }
+            setPadding(dp(1), dp(1), dp(1), dp(1))
+        }
+        fun cell(text: String, w: Int, weight: Float = 0f, color: Int = 0xFFE6E8EB.toInt(), mono: Boolean = false, bold: Boolean = false) =
+            TextView(this).apply {
+                this.text = text; textSize = 14f; setTextColor(color); setPadding(dp(10), 0, dp(6), 0)
+                if (mono) typeface = Typeface.MONOSPACE
+                if (bold) typeface = Typeface.DEFAULT_BOLD
+                maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+            } to LinearLayout.LayoutParams(w, LinearLayout.LayoutParams.WRAP_CONTENT, weight)
+        fun addRow(cells: List<Pair<View, LinearLayout.LayoutParams>>, bg: Int, h: Int) {
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setBackgroundColor(bg); minimumHeight = h }
+            cells.forEach { (v, lp) -> row.addView(v, lp) }
+            table.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+        }
+        val head = 0xFF9AA0A8.toInt()
+        addRow(listOf(
+            cell(tr("IP-ADRESSE", "IP ADDRESS"), dp(150), color = head, bold = true),
+            cell(tr("GERÄT", "DEVICE"), 0, 1f, head, bold = true),
+            cell(tr("SENDET (IN) – antippen = anzeigen", "SENDS (IN) – tap to show"), 0, 1.6f, head, bold = true),
+            cell(tr("GIBT AUS (OUT)", "PUTS OUT (OUT)"), dp(150), color = head, bold = true),
+        ), 0xFF2A2F36.toInt(), dp(30))
+        for ((n, ip) in ips.withIndex()) {
             val node = snap.nodes.firstOrNull { it.ip == ip }
             val sending = snap.sources.filter { it.ip == ip }.sortedBy { it.universe }
             val own = ip == ownIp || sending.any { it.own }
-            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, pad, 0, pad) }
-            val name = node?.let { it.shortName.ifEmpty { it.longName } } ?: if (own) getString(R.string.dev_this) else ""
-            row.addView(TextView(this).apply {
-                typeface = Typeface.MONOSPACE; textSize = 13f
-                text = "%-15s %s".format(ip, name)
-            }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            val name = node?.let { it.shortName.ifEmpty { it.longName } } ?: if (own) getString(R.string.dev_this) else "–"
             // in: universes this device sends – tap = show in the grid and in Tinotronix
+            val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), dp(3), 0, dp(3)) }
             for (src in sending) {
                 val k = "${src.ip}/${src.universe}"
-                row.addView(Button(this, null, android.R.attr.borderlessButtonStyle).apply {
-                    text = "▶ U${src.universe} · ${src.packetsPerSecond}/s"; isAllCaps = false; textSize = 13f
-                    minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0; setPadding(dp(8), dp(4), dp(8), dp(4))
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(6).toFloat()
-                        if (k == scopeKey) { setColor(0x55FFB300); setStroke(dp(1), 0xFFFFB300.toInt()) } else { setColor(0xFF262626.toInt()); setStroke(dp(1), 0xFF444444.toInt()) }
-                    }
+                chips.addView(Button(this).apply {
+                    text = "U${src.universe} · ${src.packetsPerSecond}/s"; textSize = 13f
+                    minWidth = 0; minimumWidth = 0; minHeight = 0; minimumHeight = 0; setPadding(dp(10), 0, dp(10), 0)
+                    Keys.style(this, k == scopeKey)
                     setOnClickListener { setScopeKey(k); monitorUniverseEdit.setText(src.universe.toString()); shownDevices = "" }
-                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginStart = dp(4) })
+                }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)).apply { marginEnd = dp(4) })
             }
-            // out: what a node puts out as DMX
-            if (node != null && node.outputs.isNotEmpty()) {
-                row.addView(TextView(this).apply {
-                    text = getString(R.string.dev_out) + " " + node.outputs.joinToString(" ") { "U$it" }
-                    textSize = 13f; setTextColor(0xFF7FD0FF.toInt()); setPadding(dp(10), 0, 0, 0)
-                })
-            }
-            sourcesList.addView(row)
+            if (sending.isEmpty()) chips.addView(TextView(this).apply { text = "–"; alpha = 0.5f; setPadding(dp(4), 0, 0, 0) })
+            val outs = node?.outputs.orEmpty()
+            addRow(listOf(
+                cell(ip, dp(150), mono = true),
+                cell(name, 0, 1f, if (own) 0xFFF0B53A.toInt() else 0xFFE6E8EB.toInt()),
+                (HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; addView(chips) } as View) to LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1.6f),
+                cell(if (outs.isEmpty()) "–" else outs.joinToString(" ") { "U$it" }, dp(150), color = if (outs.isEmpty()) 0x80E6E8EB.toInt() else 0xFF7FD0FF.toInt()),
+            ), if (n % 2 == 0) 0xFF1E2126.toInt() else 0xFF23272D.toInt(), dp(44))
         }
+        sourcesList.addView(table, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
     }
 
     /** Sender list: one tappable row per sender and universe; the chosen one feeds Tinotronix. */
@@ -968,22 +976,31 @@ class MainActivity : Activity() {
 
     // --- What is sending: fader test/hold, indicator in the tab bar ---------------
 
-    private var faderHold = false
+    /** Fader output: off, test (only while the Fader tab is open; leaving it switches off) or hold. */
+    private var faderMode = FADER_OFF
+    private val faderHold get() = faderMode == FADER_HOLD
 
-    private fun setFaderHold(on: Boolean) {
-        faderHold = on
-        prefs.edit().putBoolean(KEY_FADER_HOLD, on).apply()
+    private fun setFaderHold(on: Boolean) = setFaderMode(if (on) FADER_HOLD else FADER_OFF)
+
+    private fun setFaderMode(m: Int) {
+        faderMode = m
+        prefs.edit().putBoolean(KEY_FADER_HOLD, m == FADER_HOLD).apply()
         applyFaderMode()
     }
 
-    /** Test: the fader frame only goes out while the Fader tab is open. */
     private fun applyFaderMode() {
-        sender.baseEnabled = faderHold || currentTab == TAB_FADER
-        val test = findViewById<Button>(R.id.faderModeTest) ?: return
+        sender.baseEnabled = faderMode == FADER_HOLD || (faderMode == FADER_TEST && currentTab == TAB_FADER)
+        val off = findViewById<Button>(R.id.faderModeOff) ?: return
+        val test = findViewById<Button>(R.id.faderModeTest)
         val hold = findViewById<Button>(R.id.faderModeHold)
-        test.alpha = 1f; hold.alpha = 1f
-        Keys.style(test, !faderHold); Keys.style(hold, faderHold)
-        findViewById<TextView>(R.id.faderModeInfo).setText(if (faderHold) R.string.fader_info_hold else R.string.fader_info_test)
+        Keys.style(off, faderMode == FADER_OFF, 0xFFB0B6BE.toInt())
+        Keys.style(test, faderMode == FADER_TEST, Keys.PAGE_COLOUR)
+        Keys.style(hold, faderMode == FADER_HOLD)
+        findViewById<TextView>(R.id.faderModeInfo).setText(when (faderMode) {
+            FADER_HOLD -> R.string.fader_info_hold
+            FADER_TEST -> R.string.fader_info_test
+            else -> R.string.fader_info_off
+        })
         updateSendInfo()
     }
 
@@ -997,7 +1014,7 @@ class MainActivity : Activity() {
             val s = showEngine.show
             if (s != null && s.fixtures.isNotEmpty()) parts.add("Show (U" + s.universes.joinToString(", U") + ")")
             if (sender.baseEnabled) parts.add(
-                if (lamps.isNotEmpty() || rows.any { it.seek.progress > 0 }) "Fader (U${sender.universe})" else getString(R.string.send_fader_empty))
+                if (lamps.isNotEmpty() || bank.any { it > 0 }) "Fader (U${sender.universe})" else getString(R.string.send_fader_empty))
             val where = sender.target?.hostAddress ?: "–"
             getString(R.string.send_status_on, if (parts.isEmpty()) getString(R.string.send_nothing) else parts.joinToString(" + "), where, sender.packetsPerSecond)
         }
@@ -1014,7 +1031,7 @@ class MainActivity : Activity() {
 
     private fun faderJson(): String = JSONObject().apply {
         put("universe", universeEdit.text.toString())
-        put("rows", rows.joinToString(",") { "${it.channelEdit.text}:${it.seek.progress}" })
+        put("rows", rowsString())
         put("lamps", Lamp.listToJson(lamps))
         put("presets", loadPresetList())
     }.toString()
@@ -1386,20 +1403,13 @@ class MainActivity : Activity() {
     private fun currentAsPreset(name: String) = JSONObject().apply {
         put("name", name)
         put("universe", universeEdit.text.toString())
-        put("rows", rows.joinToString(",") { "${it.channelEdit.text}:${it.seek.progress}" })
+        put("rows", rowsString())
         put("lamps", Lamp.listToJson(lamps))
     }
 
     private fun applyPreset(o: JSONObject) {
         universeEdit.setText(o.optString("universe", universeEdit.text.toString()))
-        rows.clear()
-        rowsContainer.removeAllViews()
-        for (entry in o.optString("rows", "").split(",")) {
-            val parts = entry.split(":")
-            val ch = parts.getOrNull(0)?.toIntOrNull() ?: continue
-            addRow(ch, parts.getOrNull(1)?.toIntOrNull() ?: 0)
-        }
-        if (rows.isEmpty()) addRow(1, 0)
+        applyRows(o.optString("rows", ""))
         lamps.clear()
         lamps.addAll(Lamp.listFromJson(o.optJSONArray("lamps")?.toString()))
         renderLamps()
@@ -1464,41 +1474,74 @@ class MainActivity : Activity() {
             .show()
     }
 
-    // --- Channel rows ------------------------------------------------------
+    // --- Fader bank --------------------------------------------------------
 
-    private fun addRow(channel: Int, value: Int) {
-        val view = layoutInflater.inflate(R.layout.item_channel, rowsContainer, false)
-        styleKeys(view)
-        val row = ChannelRow(
-            view,
-            view.findViewById(R.id.channelEdit),
-            view.findViewById(R.id.seek),
-            view.findViewById(R.id.valueText),
-        )
-        row.channelEdit.setText(channel.toString())
-        row.seek.progress = value.coerceIn(0, 255)
-        row.valueText.text = row.seek.progress.toString()
+    /** Channel values as "ch:value,…" (only the ones above 0) – the format presets and backups always had. */
+    private fun rowsString() = (0 until 512).filter { bank[it] > 0 }.joinToString(",") { "${it + 1}:${bank[it]}" }
 
-        row.channelEdit.addTextChangedListener(watcher { pushDmx() })
-        row.seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
-                row.valueText.text = progress.toString()
-                pushDmx()
-            }
-            override fun onStartTrackingTouch(sb: SeekBar) {}
-            override fun onStopTrackingTouch(sb: SeekBar) {}
-        })
-        view.findViewById<Button>(R.id.removeButton).setOnClickListener {
-            rowsContainer.removeView(view)
-            rows.remove(row)
-            pushDmx()
+    private fun applyRows(s: String) {
+        bank.fill(0)
+        for (entry in s.split(",")) {
+            val parts = entry.split(":")
+            val ch = parts.getOrNull(0)?.toIntOrNull()?.takeIf { it in 1..512 } ?: continue
+            bank[ch - 1] = maxOf(bank[ch - 1], (parts.getOrNull(1)?.toIntOrNull() ?: 0).coerceIn(0, 255))
         }
-
-        rows.add(row)
-        rowsContainer.addView(view)
+        if (::faderBank.isInitialized) faderBank.invalidate()
     }
 
-    private fun nextChannel(): Int = ((rows.lastOrNull()?.channel() ?: 0) + 1).coerceAtMost(512)
+    private fun setupFaderBank() {
+        faderBank = findViewById(R.id.faderBank)
+        faderBank.values = bank
+        faderBank.onChange = { _, _ -> pushDmx(); updateSendInfo() }
+        findViewById<Button>(R.id.bankPrev).setOnClickListener { setBankStart(faderBank.start - faderBank.count) }
+        findViewById<Button>(R.id.bankNext).setOnClickListener { setBankStart(faderBank.start + faderBank.count) }
+        findViewById<Button>(R.id.bankFromPatch).setOnClickListener { bankFromPatch() }
+        faderBank.addOnLayoutChangeListener { v, l, _, r, _, ol, _, or, _ ->
+            if (r - l != or - ol) {
+                // 8 faders, 16 on wide screens
+                val n = if ((r - l) / resources.displayMetrics.density >= 900) 16 else 8
+                if (n != faderBank.count) { faderBank.count = n; setBankStart(faderBank.start) }
+            }
+        }
+        setBankStart(prefs.getInt(KEY_BANK_START, 1))
+    }
+
+    private fun setBankStart(s: Int) {
+        val n = faderBank.count
+        // whole pages: 1–8, 9–16 …
+        val start = (((s - 1).coerceIn(0, 511)) / n) * n + 1
+        faderBank.start = start
+        findViewById<TextView>(R.id.bankLabel).text = getString(R.string.bank_label, start, minOf(512, start + n - 1))
+        prefs.edit().putInt(KEY_BANK_START, start).apply()
+    }
+
+    /** What the patch has on each channel of the fader universe, shown above the faders. */
+    private fun updateBankLabels() {
+        if (!::faderBank.isInitialized) return
+        val labels = arrayOfNulls<String>(513)
+        val u = parseUniverse(universeEdit)
+        currentShow?.fixtures?.filter { it.universe == u }?.forEach { f ->
+            for ((i, ch) in f.channels.withIndex()) {
+                val a = f.address + i
+                if (a in 1..512) labels[a] = f.name + "\n" + ch.label.ifBlank { ch.kind.label() }
+            }
+        }
+        faderBank.labels = labels
+        faderBank.invalidate()
+    }
+
+    /** Jump to a patched device: its universe and the fader page with its first channel. */
+    private fun bankFromPatch() {
+        val fx = currentShow?.fixtures.orEmpty()
+        if (fx.isEmpty()) { Toast.makeText(this, tr("Im Patch sind noch keine Geräte.", "No fixtures in the patch yet."), Toast.LENGTH_SHORT).show(); return }
+        AlertDialog.Builder(this).setTitle(R.string.bank_from_patch)
+            .setItems(fx.map { "${it.name}  ·  U${it.universe} · DMX ${it.address}–${it.address + it.channels.size - 1}" }.toTypedArray()) { _, w ->
+                val f = fx[w]
+                universeEdit.setText(f.universe.toString())
+                setBankStart(f.address)
+                updateBankLabels()
+            }.show()
+    }
 
     // --- Persistence -------------------------------------------------------
 
@@ -1506,7 +1549,7 @@ class MainActivity : Activity() {
         prefs.edit()
             .putString(KEY_UNIVERSE, universeEdit.text.toString())
             .putString(KEY_TARGET, targetEdit.text.toString())
-            .putString(KEY_ROWS, rows.joinToString(",") { "${it.channelEdit.text}:${it.seek.progress}" })
+            .putString(KEY_ROWS, rowsString())
             .putString(KEY_MON_UNIVERSE, monitorUniverseEdit.text.toString())
             .putInt(KEY_KEEPALIVE, sender.keepAliveMs)
             .putInt(KEY_MAXRATE, sender.maxRateHz)
@@ -1530,20 +1573,13 @@ class MainActivity : Activity() {
         autoStop = prefs.getBoolean(KEY_AUTOSTOP, true)
         monitor.showOwnPackets = prefs.getBoolean(KEY_SHOWOWN, true)
         runInBackground = prefs.getBoolean(KEY_BACKGROUND, true)
-        faderHold = prefs.getBoolean(KEY_FADER_HOLD, false)
+        faderMode = if (prefs.getBoolean(KEY_FADER_HOLD, false)) FADER_HOLD else FADER_OFF
         lamps.addAll(Lamp.listFromJson(prefs.getString(KEY_LAMPS, null)))
         renderLamps()
         scopeKey = prefs.getString(KEY_SCOPE_SRC, null)
         scopeView.sourceKey = scopeKey
 
-        val saved = prefs.getString(KEY_ROWS, "1:0").orEmpty()
-        for (entry in saved.split(",")) {
-            val parts = entry.split(":")
-            val ch = parts.getOrNull(0)?.toIntOrNull() ?: continue
-            val value = parts.getOrNull(1)?.toIntOrNull() ?: 0
-            addRow(ch, value)
-        }
-        if (rows.isEmpty()) addRow(1, 0)
+        applyRows(prefs.getString(KEY_ROWS, "").orEmpty())
         sender.universe = parseUniverse(universeEdit)
         monitor.watchedUniverse = parseUniverse(monitorUniverseEdit)
         pushDmx()
@@ -1598,6 +1634,10 @@ class MainActivity : Activity() {
         private const val STALE_MS = 3000L
         private const val KEY_COLUMNS = "monitor_columns"
         private const val KEY_EXTRA_TABS = "extra_tabs"
+        private const val KEY_BANK_START = "bank_start"
+        private const val FADER_OFF = 0
+        private const val FADER_TEST = 1
+        private const val FADER_HOLD = 2
         private val TAB_IDS = setOf(R.id.tabShow, R.id.tabPatch, R.id.tabFader, R.id.tabMonitor, R.id.tabScope)
         private const val TAB_PATCH = 5
         private const val KEY_PATCH = "show_patch"

@@ -157,13 +157,13 @@ class ShowPanel(
 
     private fun buildControls() {
         // show keys
-        val keys = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
+        val keys = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; isBaselineAligned = false }
         keys.addView(latchKey("BLACKOUT", 0xFFD03030.toInt()) { on -> engine.blackout = on }, keyLp())
         keys.addView(holdKey(tr("NEBEL", "SMOKE"), 0xFFB0B0B0.toInt()) { on -> engine.smoke = on }, keyLp())
         keys.addView(holdKey("STROBE", 0xFFE0E0E0.toInt()) { on -> engine.strobe = on }, keyLp())
         keys.addView(holdKey("BLINDER", 0xFFFFF0C8.toInt()) { on -> engine.blinder = on }, keyLp())
         tapBtn = Button(act).apply {
-            Keys.style(this); textSize = 13f
+            Keys.style(this); textSize = 14f
             setOnClickListener { engine.tap(); updateTap(); saveSoon() }
             setOnLongClickListener { askBpm(); true }
         }
@@ -208,14 +208,14 @@ class ShowPanel(
         outBtn.alpha = if (on) 1f else 0.6f
     }
 
-    private fun keyLp() = LinearLayout.LayoutParams(0, dp(58), 1f).apply { marginEnd = dp(4) }
+    private fun keyLp() = LinearLayout.LayoutParams(0, dp(60), 1f).apply { marginEnd = dp(4) }
 
     private fun bg(color: Int, stroke: Int? = null) = GradientDrawable().apply {
         setColor(color); cornerRadius = 8f * d; if (stroke != null) setStroke(dp(1), stroke)
     }
 
     private fun holdKey(t: String, lit: Int, onChange: (Boolean) -> Unit): Button = Button(act).apply {
-        text = t; textSize = 13f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        text = t; textSize = 14f; typeface = android.graphics.Typeface.DEFAULT_BOLD
         Keys.style(this)
         setOnTouchListener { v, e ->
             when (e.actionMasked) {
@@ -228,7 +228,7 @@ class ShowPanel(
 
     private fun latchKey(t: String, lit: Int, onChange: (Boolean) -> Unit): Button = Button(act).apply {
         var on = false
-        text = t; textSize = 13f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        text = t; textSize = 14f; typeface = android.graphics.Typeface.DEFAULT_BOLD
         Keys.style(this)
         setOnClickListener {
             on = !on
@@ -238,7 +238,7 @@ class ShowPanel(
     }
 
     private fun smallBtn(t: String, onClick: () -> Unit) = Button(act).apply {
-        text = t; textSize = 14f; minHeight = 0; minimumHeight = 0; Keys.style(this); setOnClickListener { onClick() }
+        text = t; textSize = 15f; minHeight = 0; minimumHeight = 0; Keys.style(this); setOnClickListener { onClick() }
     }
 
     /** The chosen one lit amber, the others plain steel keys. */
@@ -314,12 +314,18 @@ class ShowPanel(
         for ((key, name, _) in groups()) {
             val on = if (key == "*") selection.isEmpty() else key in selection
             groupRow.addView(Button(act).apply {
-                text = name; textSize = 14f; minHeight = 0; minimumHeight = 0
+                text = name; textSize = 15f; minHeight = 0; minimumHeight = 0
                 setPadding(dp(14), 0, dp(14), 0)
                 Keys.style(this, on)
                 setOnClickListener {
                     if (key == "*") selection.clear() else if (!selection.remove(key)) selection.add(key)
                     buildGroups(); buildPage(); syncStage()
+                }
+                // hold = only this one (exclusive)
+                setOnLongClickListener {
+                    performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS)
+                    selection.clear(); if (key != "*") selection.add(key)
+                    buildGroups(); buildPage(); syncStage(); true
                 }
             }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(46)).apply { marginEnd = dp(6) })
         }
@@ -355,22 +361,29 @@ class ShowPanel(
         val targets = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
         val tb = ArrayList<Button>()
         for ((i, t) in listOf(tr("Farbe", "Colour"), "FX A", "FX B").withIndex()) {
-            val b = smallBtn(t) { paletteTarget = i; markSelected(tb, i) }
+            val b = smallBtn(t) { paletteTarget = i; buildPage() }
             tb.add(b); targets.addView(b, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), dp(4), dp(2), dp(2)) })
         }
         markSelected(tb, paletteTarget)
         pageBox.addView(targets)
         val pal = ShowEngine.PALETTE
+        // the colour that is set now lights up: static colour of the chosen fixtures, or FX A / FX B
+        val cur = when (paletteTarget) {
+            1 -> fxA
+            2 -> fxB
+            else -> selected(forColor).mapNotNull { engine.look.color[it.name] }.distinct().singleOrNull()
+        }
         for (row in 0 until 2) {
             val r = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL }
             for (k in 0 until 8) {
                 val c = pal[row * 8 + k]
+                val chosen = c == cur
                 r.addView(TextView(act).apply {
-                    background = Keys.swatch(act, ShowEngine.display(c))
-                    gravity = Gravity.CENTER; textSize = 13f; typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    background = Keys.swatch(act, ShowEngine.display(c), chosen)
+                    gravity = Gravity.CENTER; textSize = 15f; typeface = android.graphics.Typeface.DEFAULT_BOLD
                     when (c) {
-                        ShowEngine.UV_COLOR -> { text = "UV"; setTextColor(0xFFFFFFFF.toInt()) }
-                        ShowEngine.BLACK -> { text = tr("AUS", "OFF"); setTextColor(0xFF9AA0A8.toInt()) }
+                        ShowEngine.UV_COLOR -> { text = "UV"; setTextColor(if (chosen) Keys.DARK_INK else 0xFFFFFFFF.toInt()) }
+                        ShowEngine.BLACK -> { text = tr("AUS", "OFF"); setTextColor(0xFFB0B6BE.toInt()) }
                     }
                     isClickable = true
                     setOnClickListener { onPalette(c) }
@@ -389,7 +402,7 @@ class ShowPanel(
                 val fx = selected(forColor)
                 engine.edit { l -> for (f in fx) { l.color[f.name] = c; l.colorFx.remove(f.name) } }
             }
-        }
+        }        buildPage()
     }
 
     private fun dimmerPage() {
@@ -482,7 +495,7 @@ class ShowPanel(
             for (k in 0 until 4) {
                 val type = row * 4 + k
                 r.addView(Button(act).apply {
-                    text = names[type]; textSize = 14f; minHeight = 0; minimumHeight = 0
+                    text = names[type]; textSize = 15f; minHeight = 0; minimumHeight = 0
                     Keys.style(this, type in running, Keys.PAGES[page.coerceIn(0, 3)])
                     setOnClickListener { startFx(type, map, filter) }
                     setOnLongClickListener { Help.fx(act, page, type); true }

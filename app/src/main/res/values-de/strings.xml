@@ -118,7 +118,7 @@
     <string name="columns">Spalten</string>
     <string name="fader_mode_test">Test</string>
     <string name="fader_mode_hold">Halten</string>
-    <string name="fader_info_test">Test: Die Fader senden nur, solange dieser Tab offen ist.</string>
+    <string name="fader_info_test">Test: Die Fader senden, solange dieser Tab offen ist; beim Verlassen gehen sie wieder aus.</string>
     <string name="fader_info_hold">Halten: Die Fader senden weiter, auch in anderen Tabs, bis du „Senden“ ausschaltest.</string>
     <string name="send_off">aus</string>
     <string name="send_nothing">nichts</string>
@@ -148,4 +148,8 @@
     <string name="send_status_off">○ Senden aus</string>
     <string name="send_status_on">● Sendet: %1$s → %2$s · %3$d/s</string>
     <string name="send_fader_empty">Fader (alles 0)</string>
+    <string name="fader_mode_off">Aus</string>
+    <string name="bank_from_patch">Aus dem Patch …</string>
+    <string name="bank_label">Kanäle %1$d–%2$d</string>
+    <string name="fader_info_off">Aus: Die Fader senden nichts. Test oder Halten wählen.</string>
 </resources>

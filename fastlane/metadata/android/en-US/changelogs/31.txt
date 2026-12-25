@@ -1,0 +1,7 @@
+- Keys: base brightness when not chosen; chosen keys light up bright with a light rim and a glow; dark text on lit keys
+- Scene pads: the playing scene is the brightest and glows
+- Palette: the colour that is set lights up
+- Fixtures: long-press = only this one
+- Fader: short vertical faders, 8 per page (16 on wide screens), labelled from the patch, jump to a device with From patch; Off / Test / Hold – Test ends when you leave the tab
+- Monitor: smaller tiles, number top left, value bottom right, more per row; devices on the network as a table
+- Fix: TAP key sat lower than the others

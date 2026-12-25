@@ -43,35 +43,47 @@ object Keys {
         (Color.blue(a) * (1 - t) + Color.blue(b) * t).toInt(),
     )
 
-    /** Text colour that reads on a lit key of colour [c]. */
-    fun ink(c: Int) = if (lum(c) > 0.5f) 0xFF111111.toInt() else 0xFFFFFFFF.toInt()
+    /** Text colour on a chosen key of colour [c]: its middle is near white, so dark. */
+    @Suppress("UNUSED_PARAMETER")
+    fun ink(c: Int) = DARK_INK
 
     private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     /**
      * Paints one key into [r] (the whole cell incl. its well).
-     * [lit] = colour it glows in, null = black rubber; [dim] = stored but not playing (pads);
-     * [glow] = halo around it (the playing pad).
+     * [lit] = its colour, null = black rubber. [dim] = stored but not chosen: the colour at base
+     * brightness. Chosen keys (dim = false) are bright: near white in the middle, a light rim and a
+     * glow – inside the well, and [glowOut] dp beyond [r] where there is room (the scene pads).
      */
-    fun paint(c: Canvas, r: RectF, d: Float, lit: Int?, pressed: Boolean = false, dim: Boolean = false, glow: Boolean = false, radiusDp: Float = 8f) {
+    fun paint(c: Canvas, r: RectF, d: Float, lit: Int?, pressed: Boolean = false, dim: Boolean = false, glowOut: Float = 0f, radiusDp: Float = 8f) {
         val well = 3f * d
         val rad = radiusDp * d
+        val k = RectF(r.left + well, r.top + well, r.right - well, r.bottom - well - 0.5f * d)
+        val chosen = lit != null && !dim
+        fill.shader = null; fill.maskFilter = null
+        // glow beyond the cell (pads only)
+        if (chosen && glowOut > 0f) {
+            val steps = 7
+            for (i in steps downTo 1) {
+                val g = glowOut * d * i / steps
+                fill.color = (lit!! and 0x00FFFFFF) or ((150 * (1f - (i - 1f) / steps) * (1f - (i - 1f) / steps)).toInt() shl 24)
+                c.drawRoundRect(RectF(r.left - g, r.top - g, r.right + g, r.bottom + g), rad + well + g, rad + well + g, fill)
+            }
+        }
         // well with relief: dark recess, light lower lip
-        fill.shader = null
         fill.color = 0xFF08090B.toInt()
         c.drawRoundRect(r, rad + well, rad + well, fill)
-        line.strokeWidth = 1f * d
-        line.color = 0x8C4A5058.toInt()
-        c.drawRoundRect(RectF(r.left + 0.5f * d, r.top + 1.5f * d, r.right - 0.5f * d, r.bottom - 0.5f * d), rad + well, rad + well, line)
-        val k = RectF(r.left + well, r.top + well, r.right - well, r.bottom - well - 0.5f * d)
-        if (pressed) k.inset(0.8f * d, 0.8f * d)
-        if (glow && lit != null) {
-            fill.color = (lit and 0x00FFFFFF) or 0x66000000
-            fill.maskFilter = android.graphics.BlurMaskFilter(8f * d, android.graphics.BlurMaskFilter.Blur.OUTER)
-            c.drawRoundRect(k, rad, rad, fill)
-            fill.maskFilter = null
+        if (chosen) {
+            // the light spills into the well
+            fill.color = (lit!! and 0x00FFFFFF) or 0x8C000000.toInt()
+            c.drawRoundRect(RectF(r.left + 0.5f * d, r.top + 0.5f * d, r.right - 0.5f * d, r.bottom - 0.5f * d), rad + well, rad + well, fill)
+        } else {
+            line.strokeWidth = 1f * d
+            line.color = 0x8C4A5058.toInt()
+            c.drawRoundRect(RectF(r.left + 0.5f * d, r.top + 1.5f * d, r.right - 0.5f * d, r.bottom - 0.5f * d), rad + well, rad + well, line)
         }
+        if (pressed) k.inset(0.8f * d, 0.8f * d)
         val cx = k.centerX(); val cy = k.top + k.height() * 0.46f
         val radius = maxOf(k.width(), k.height()) * 0.68f
         if (lit == null) {
@@ -84,23 +96,32 @@ object Keys {
             line.strokeWidth = 2f * d
             line.color = 0x8C4A4F57.toInt()
             c.drawRoundRect(RectF(k.left + 1.5f * d, k.top + 1.5f * d, k.right - 1.5f * d, k.bottom - 1.5f * d), rad - d, rad - d, line)
-        } else {
-            val base = if (dim) mix(lit, Color.BLACK, 0.5f) else if (pressed) mix(lit, Color.BLACK, 0.15f) else lit
-            val centre = if (dim) mix(base, Color.WHITE, 0.28f) else mix(lit, Color.WHITE, 0.72f)
-            fill.shader = RadialGradient(cx, cy, radius,
-                intArrayOf(centre, mix(base, centre, 0.45f), base, mix(base, Color.BLACK, 0.2f)),
-                floatArrayOf(0f, 0.35f, 0.78f, 1f), Shader.TileMode.CLAMP)
-            c.drawRoundRect(k, rad, rad, fill)
-            fill.shader = null
-            // soft light rim, like silicone
-            line.strokeWidth = 3f * d
-            line.color = (mix(base, Color.WHITE, 0.45f) and 0x00FFFFFF) or 0x8C000000.toInt()
-            c.drawRoundRect(RectF(k.left + 2f * d, k.top + 2f * d, k.right - 2f * d, k.bottom - 2f * d), rad - d, rad - d, line)
-            line.strokeWidth = 1f * d
-            line.color = mix(base, Color.BLACK, 0.4f)
-            c.drawRoundRect(RectF(k.left + 0.5f * d, k.top + 0.5f * d, k.right - 0.5f * d, k.bottom - 0.5f * d), rad, rad, line)
+            return
         }
+        val base: Int; val centre: Int; val mid: Int; val edge: Int; val rim: Int; val rimAlpha: Int; val rimW: Float
+        if (chosen) {
+            base = if (pressed) mix(lit, Color.BLACK, 0.12f) else lit
+            centre = mix(lit, Color.WHITE, 0.9f); mid = mix(lit, Color.WHITE, 0.55f); edge = mix(base, Color.BLACK, 0.08f)
+            rim = mix(lit, Color.WHITE, 0.75f); rimAlpha = 0xF2; rimW = 3.5f
+        } else {
+            base = mix(lit, Color.BLACK, if (pressed) 0.42f else 0.30f)
+            centre = mix(lit, Color.WHITE, 0.18f); mid = mix(base, centre, 0.5f); edge = mix(base, Color.BLACK, 0.2f)
+            rim = mix(base, Color.WHITE, 0.35f); rimAlpha = 0x80; rimW = 2.5f
+        }
+        fill.shader = RadialGradient(cx, cy, radius, intArrayOf(centre, mid, base, edge), floatArrayOf(0f, 0.35f, 0.8f, 1f), Shader.TileMode.CLAMP)
+        c.drawRoundRect(k, rad, rad, fill)
+        fill.shader = null
+        // soft light rim, like silicone
+        line.strokeWidth = rimW * d
+        line.color = (rim and 0x00FFFFFF) or (rimAlpha shl 24)
+        c.drawRoundRect(RectF(k.left + 2f * d, k.top + 2f * d, k.right - 2f * d, k.bottom - 2f * d), rad - d, rad - d, line)
+        line.strokeWidth = 1f * d
+        line.color = mix(base, Color.BLACK, 0.4f)
+        c.drawRoundRect(RectF(k.left + 0.5f * d, k.top + 0.5f * d, k.right - 0.5f * d, k.bottom - 0.5f * d), rad, rad, line)
     }
+
+    /** Text on a chosen (bright) key is dark; on stored keys and rubber it is light. */
+    const val DARK_INK = 0xFF141414.toInt()
 
     private class KeyDrawable(val d: Float, val lit: Int?, val pressed: Boolean, val radiusDp: Float) : Drawable() {
         override fun draw(canvas: Canvas) = paint(canvas, RectF(bounds), d, lit, pressed, radiusDp = radiusDp)
@@ -133,6 +154,21 @@ object Keys {
             v.paddingRight.coerceAtLeast((10 * d).toInt()), (4 * d).toInt())
     }
 
-    /** A colour swatch: a pad lit in its colour (black = an unlit rubber pad). */
-    fun swatch(ctx: Context, color: Int) = face(ctx, if ((color and 0xFFFFFF) == 0) null else color)
+    /** A colour swatch: a pad in its colour at base brightness (black = rubber); [chosen] lights it up. */
+    fun swatch(ctx: Context, color: Int, chosen: Boolean = false): Drawable {
+        val d = ctx.resources.displayMetrics.density
+        val lit = if ((color and 0xFFFFFF) == 0) null else color
+        return StateListDrawable().apply {
+            addState(intArrayOf(android.R.attr.state_pressed), SwatchDrawable(d, lit, true, chosen))
+            addState(intArrayOf(), SwatchDrawable(d, lit, false, chosen))
+        }
+    }
+
+    private class SwatchDrawable(val d: Float, val lit: Int?, val pressed: Boolean, val chosen: Boolean) : Drawable() {
+        override fun draw(canvas: Canvas) = paint(canvas, RectF(bounds), d, lit, pressed, dim = !chosen && !pressed)
+        override fun setAlpha(alpha: Int) {}
+        override fun setColorFilter(colorFilter: ColorFilter?) {}
+        @Deprecated("Deprecated in Java")
+        override fun getOpacity() = PixelFormat.TRANSLUCENT
+    }
 }

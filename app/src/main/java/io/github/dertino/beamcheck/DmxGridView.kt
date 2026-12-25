@@ -33,19 +33,19 @@ class DmxGridView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
 
-    /** Columns: 8, 16 or 0 = 16 when the screen is wide enough, else 8. */
+    /** Columns: 8, 16, 32 or 0 = as many as fit (8, 12, 16, 24 or 32; tiles at least 46 dp wide). */
     var columnSetting = 0
-        set(value) { field = if (value == 8 || value == 16) value else 0; requestLayout(); invalidate() }
+        set(value) { field = if (value == 8 || value == 16 || value == 32) value else 0; requestLayout(); invalidate() }
 
     val columns: Int
         get() {
             if (columnSetting > 0) return columnSetting
             val w = (if (width > 0) width else resources.displayMetrics.widthPixels) / density
-            return if (w >= 16 * 50) 16 else 8
+            return intArrayOf(32, 24, 16, 12, 8).firstOrNull { w >= it * 46f } ?: 8
         }
 
-    /** Every cell is a tile: number on top, value big below, level bar at the bottom. */
-    private val cellH = 52f * density
+    /** Every cell is a small tile: channel number top left, value bottom right, level bar along the bottom. */
+    private val cellH = 42f * density
     private val gap = 3f * density
 
     private val bgPaint = Paint().apply { color = Color.rgb(0x15, 0x17, 0x1B) }
@@ -54,15 +54,15 @@ class DmxGridView @JvmOverloads constructor(
     private val barBack = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0x1A, 0x1D, 0x22) }
     private val barPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(0xF0, 0xB5, 0x3A) }
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(0x40, 0xF0, 0xB5, 0x3A) }
-    private val flashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; style = Paint.Style.STROKE; strokeWidth = 2f * density }
+    private val flashPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(0x30, 0xFF, 0xFF, 0xFF) }
     private val numberPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(0xA8, 0xB0, 0xBA); textSize = 12f * density; textAlign = Paint.Align.CENTER
+        color = Color.rgb(0xA8, 0xB0, 0xBA); textSize = 13f * density; textAlign = Paint.Align.LEFT
     }
     private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.WHITE; textSize = 19f * density; textAlign = Paint.Align.CENTER; typeface = android.graphics.Typeface.DEFAULT_BOLD
+        color = Color.WHITE; textSize = 19f * density; textAlign = Paint.Align.RIGHT; typeface = android.graphics.Typeface.DEFAULT_BOLD
     }
     private val zeroPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(0x5C, 0x62, 0x6B); textSize = 19f * density; textAlign = Paint.Align.CENTER
+        color = Color.rgb(0x5C, 0x62, 0x6B); textSize = 19f * density; textAlign = Paint.Align.RIGHT
     }
 
     /** Updates the grid; [data] = 512 values or null for "nothing received". */
@@ -98,11 +98,11 @@ class DmxGridView @JvmOverloads constructor(
         val cellW = (width - gap) / cols
         canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), bgPaint)
         val r = RectF()
-        val rad = 5f * density
-        val barH = 5f * density
+        val rad = 4f * density
+        val barH = 3f * density
         val vSize = minOf(19f * density, cellW * 0.42f)
         valuePaint.textSize = vSize; zeroPaint.textSize = vSize
-        numberPaint.textSize = minOf(12f * density, cellW * 0.28f)
+        numberPaint.textSize = minOf(13f * density, cellW * 0.3f)
         for (i in 0 until 512) {
             val left = gap + (i % cols) * cellW
             val top = gap + (i / cols) * cellH
@@ -116,19 +116,20 @@ class DmxGridView @JvmOverloads constructor(
             }
             canvas.drawRoundRect(r, rad, rad, tileEdge)
             if (!stale && now - changedAt[i] < FLASH_MS) canvas.drawRoundRect(r, rad, rad, flashPaint)
-            // channel number on top
-            canvas.drawText((i + 1).toString(), r.centerX(), r.top + numberPaint.textSize + 3f * density, numberPaint)
+            // channel number top left
+            canvas.drawText((i + 1).toString(), r.left + 4f * density, r.top + numberPaint.textSize + 1f * density, numberPaint)
             // value in the middle
             val text = when (format) {
                 Format.DEC -> v.toString()
                 Format.HEX -> "%02X".format(v)
                 Format.PERCENT -> "${(v * 100 + 127) / 255}%"
             }
-            canvas.drawText(text, r.centerX(), r.bottom - barH - 6f * density, if (v == 0 || stale) zeroPaint else valuePaint)
+            // value bottom right
+            canvas.drawText(text, r.right - 4f * density, r.bottom - barH - 4f * density, if (v == 0 || stale) zeroPaint else valuePaint)
             // level bar along the bottom
-            val bl = r.left + 4f * density; val br = r.right - 4f * density; val bb = r.bottom - 3f * density
-            canvas.drawRect(bl, bb - barH + 2f * density, br, bb, barBack)
-            if (v > 0) canvas.drawRect(bl, bb - barH + 2f * density, bl + (br - bl) * v / 255f, bb, if (stale) stalePaint else barPaint)
+            val bl = r.left + 3f * density; val br = r.right - 3f * density; val bb = r.bottom - 2f * density
+            canvas.drawRect(bl, bb - barH, br, bb, barBack)
+            if (v > 0) canvas.drawRect(bl, bb - barH, bl + (br - bl) * v / 255f, bb, if (stale) stalePaint else barPaint)
         }
     }
 

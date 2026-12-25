@@ -66,7 +66,7 @@ object Help {
 Pad antippen = Szene abrufen. „Capture as scene“ und dann ein Pad antippen speichert, was gerade läuft. „Bearbeiten“: Pad antippen zum Umbenennen oder Löschen.
 
 SO BAUST DU EINEN LOOK
-1. Unter GERÄTE wählen, welche Lampen du ändern willst (Alle, einzelne oder Gruppen – mehrere gehen).
+1. Unter GERÄTE wählen, welche Lampen du ändern willst (Alle, einzelne oder Gruppen – mehrere gehen). Lange drücken = nur dieses Gerät bzw. nur diese Gruppe.
 2. Seite wählen: FARBE, DIMMER, BEWEGUNG oder OPTIK.
 3. Farbe antippen oder einen Effekt starten. Nochmal antippen stoppt den Effekt.
 
@@ -79,13 +79,13 @@ FÄCHER: 0 % = alle Geräte gleich, 100 % = über die Geräte verteilt (z. B. Re
 Tipp: Lange auf einen Effekt drücken erklärt ihn.
 
 TASTEN
-BLACKOUT rastet ein. NEBEL, STROBE und BLINDER wirken, solange du drückst. TAP: im Takt tippen, lange drücken = BPM eingeben.
+BLACKOUT rastet ein. NEBEL, STROBE und BLINDER wirken, solange du drückst. TAP: im Takt tippen (30–300 BPM), lange drücken = BPM eingeben.
 Ausgabe an/aus ist der Schalter „Senden“ oben rechts.""",
         """SCENES
 Tap a pad = recall the scene. “Capture as scene”, then tap a pad, stores what is running now. “Edit”: tap a pad to rename or delete it.
 
 BUILDING A LOOK
-1. Under FIXTURES choose which lights to change (All, single ones or groups – several at once work).
+1. Under FIXTURES choose which lights to change (All, single ones or groups – several at once work). Long-press = only this one.
 2. Pick a page: COLOUR, DIMMER, MOVE or BEAM.
 3. Tap a colour or start an effect. Tapping it again stops the effect.
 
@@ -98,7 +98,7 @@ FAN: 0 % = all fixtures the same, 100 % = spread across the fixtures (e.g. a rai
 Tip: long-press an effect to have it explained.
 
 KEYS
-BLACKOUT latches. SMOKE, STROBE and BLINDER work while you hold them. TAP: tap in time, long-press = type the BPM.
+BLACKOUT latches. SMOKE, STROBE and BLINDER work while you hold them. TAP: tap in time (30–300 BPM), long-press = type the BPM.
 Output on/off is the “Send” switch at the top right.""")
 
     private fun list(names: Array<String>, texts: Array<String>) =

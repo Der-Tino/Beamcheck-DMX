@@ -41,7 +41,9 @@ class SceneGridView(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val r = RectF()
-        for (i in 0 until cols * rows) {
+        // the playing pad last, so its glow lies over the neighbours' wells
+        val order = (0 until cols * rows).filter { it != active } + listOf(active).filter { it in 0 until cols * rows }
+        for (i in order) {
             cell(i, r)
             val it = items.getOrNull(i)
             val on = i == active
@@ -55,15 +57,14 @@ class SceneGridView(ctx: Context) : View(ctx) {
                 continue
             }
             val col = ShowEngine.display(it.color)
-            // playing: lit up with a halo; stored: the same colour, dimmed – the light is behind the pad
-            Keys.paint(c, r, d, if ((col and 0xFFFFFF) == 0) null else col, dim = !on, glow = on, radiusDp = 10f)
+            // stored: its colour at base brightness; playing: bright, light rim, glowing
+            Keys.paint(c, r, d, if ((col and 0xFFFFFF) == 0) null else col, dim = !on, glowOut = if (on) 7f else 0f, radiusDp = 10f)
             if (recording) {
                 stroke.strokeWidth = 2f * d; stroke.color = 0xFFE04040.toInt()
                 c.drawRoundRect(r, 12f * d, 12f * d, stroke)
             }
             val inner = RectF(r.left + 4f * d, r.top + 4f * d, r.right - 4f * d, r.bottom - 4f * d)
-            val ink = if (on) Keys.ink(col) else Color.WHITE
-            drawLabel(c, it.label, inner, ink)
+            drawLabel(c, it.label, inner, if (on) Keys.DARK_INK else Color.WHITE)
         }
     }
 
@@ -85,7 +86,7 @@ class SceneGridView(ctx: Context) : View(ctx) {
         text.color = ink
         val lh = size * 1.12f
         var y = box.centerY() - lh * (lines.size - 1) / 2f + size * 0.35f
-        text.setShadowLayer(2f * d, 0f, 1f * d, if (ink == Color.WHITE) 0x99000000.toInt() else 0x55FFFFFF)
+        if (ink == Color.WHITE) text.setShadowLayer(2f * d, 0f, 1f * d, 0x99000000.toInt()) else text.clearShadowLayer()
         for (ln in lines) { c.drawText(ellipsize(ln, w), box.centerX(), y, text); y += lh }
         text.clearShadowLayer()
     }
