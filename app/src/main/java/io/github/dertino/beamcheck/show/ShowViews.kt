@@ -31,7 +31,7 @@ class SceneGridView(ctx: Context) : View(ctx) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; typeface = Typeface.DEFAULT_BOLD }
 
     private fun cell(i: Int, r: RectF): RectF {
-        val gap = 4f * d
+        val gap = 5f * d
         val cw = (width - gap * (cols + 1)) / cols
         val ch = (height - gap * (rows + 1)) / rows
         val c = i % cols; val rr = i / cols
@@ -49,7 +49,7 @@ class SceneGridView(ctx: Context) : View(ctx) {
             val on = i == active
             if (it == null || !it.used) {
                 // empty slot: unlit rubber pad
-                Keys.paint(c, r, d, null, radiusDp = 10f)
+                Keys.paint(c, r, d, null, radiusDp = 10f, inset = 3f, glow = 0f)
                 if (recording || editing) {
                     text.textSize = min(24f * d, r.height() * 0.35f); text.color = if (recording) 0xFFD04848.toInt() else 0xFF6A7079.toInt()
                     c.drawText(if (recording) "●" else "+", r.centerX(), r.centerY() + text.textSize * 0.35f, text)
@@ -58,7 +58,7 @@ class SceneGridView(ctx: Context) : View(ctx) {
             }
             val col = ShowEngine.display(it.color)
             // stored: its colour at base brightness; playing: bright, light rim, glowing
-            Keys.paint(c, r, d, if ((col and 0xFFFFFF) == 0) null else col, dim = !on, glowOut = if (on) 7f else 0f, radiusDp = 10f)
+            Keys.paint(c, r, d, if ((col and 0xFFFFFF) == 0) null else col, chosen = on, radiusDp = 10f, inset = 3f, glow = 9f)
             if (recording) {
                 stroke.strokeWidth = 2f * d; stroke.color = 0xFFE04040.toInt()
                 c.drawRoundRect(r, 12f * d, 12f * d, stroke)

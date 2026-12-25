@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorFilter
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RadialGradient
@@ -51,92 +52,82 @@ object Keys {
     private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
 
     /**
-     * Paints one key into [r] (the whole cell incl. its well).
-     * [lit] = its colour, null = black rubber. [dim] = stored but not chosen: the colour at base
-     * brightness. Chosen keys (dim = false) are bright: near white in the middle, a light rim and a
-     * glow – inside the well, and [glowOut] dp beyond [r] where there is room (the scene pads).
+     * Paints one silicone key (Wolfmix / TPU style) centred in [r].
+     * [col] = its colour, null = plain grey rubber. Not [chosen]: the colour dark and a bit milky,
+     * like an unlit pad. Chosen: the full colour, near white in the middle (lit from behind) and a
+     * glow onto the panel. [inset] dp is left free around the key inside [r]; the glow reaches
+     * [glow] dp beyond the key (keep it ≤ inset in a View, more is fine on a free canvas).
      */
-    fun paint(c: Canvas, r: RectF, d: Float, lit: Int?, pressed: Boolean = false, dim: Boolean = false, glowOut: Float = 0f, radiusDp: Float = 8f) {
-        val well = 3f * d
+    fun paint(c: Canvas, r: RectF, d: Float, col: Int?, chosen: Boolean = false, pressed: Boolean = false,
+              radiusDp: Float = 9f, inset: Float = 6f, glow: Float = 6f) {
         val rad = radiusDp * d
-        val k = RectF(r.left + well, r.top + well, r.right - well, r.bottom - well - 0.5f * d)
-        val chosen = lit != null && !dim
+        val gap = 2.5f * d
+        val k = RectF(r.left + inset * d, r.top + inset * d, r.right - inset * d, r.bottom - inset * d)
+        val lit = col != null && (chosen || pressed)
         fill.shader = null; fill.maskFilter = null
-        // glow beyond the cell (pads only)
-        if (chosen && glowOut > 0f) {
-            val steps = 7
+        // glow onto the panel
+        if (lit && glow > 0f) {
+            val steps = 8
             for (i in steps downTo 1) {
-                val g = glowOut * d * i / steps
-                fill.color = (lit!! and 0x00FFFFFF) or ((150 * (1f - (i - 1f) / steps) * (1f - (i - 1f) / steps)).toInt() shl 24)
-                c.drawRoundRect(RectF(r.left - g, r.top - g, r.right + g, r.bottom + g), rad + well + g, rad + well + g, fill)
+                val g = gap + glow * d * i / steps
+                val a = (0.34f * Math.pow(1.0 - (i - 1.0) / steps, 1.5)).toFloat()
+                fill.color = (col!! and 0x00FFFFFF) or ((a * 255).toInt() shl 24)
+                c.drawRoundRect(RectF(k.left - g, k.top - g, k.right + g, k.bottom + g), rad + g, rad + g, fill)
             }
         }
-        // well with relief: dark recess, light lower lip
-        fill.color = 0xFF08090B.toInt()
-        c.drawRoundRect(r, rad + well, rad + well, fill)
-        if (chosen) {
-            // the light spills into the well
-            fill.color = (lit!! and 0x00FFFFFF) or 0x8C000000.toInt()
-            c.drawRoundRect(RectF(r.left + 0.5f * d, r.top + 0.5f * d, r.right - 0.5f * d, r.bottom - 0.5f * d), rad + well, rad + well, fill)
-        } else {
-            line.strokeWidth = 1f * d
-            line.color = 0x8C4A5058.toInt()
-            c.drawRoundRect(RectF(r.left + 0.5f * d, r.top + 1.5f * d, r.right - 0.5f * d, r.bottom - 0.5f * d), rad + well, rad + well, line)
+        // cut-out in the panel: a dark gap (light leaks into it when lit), light lower lip
+        fill.color = if (lit) mix(col!!, Color.BLACK, 0.55f) else 0xFF060708.toInt()
+        val hole = RectF(k.left - gap, k.top - gap, k.right + gap, k.bottom + gap)
+        c.drawRoundRect(hole, rad + gap, rad + gap, fill)
+        line.strokeWidth = 0.8f * d; line.color = 0x12FFFFFF
+        c.drawRoundRect(RectF(hole.left, hole.top + 0.8f * d, hole.right, hole.bottom + 0.8f * d), rad + gap, rad + gap, line)
+        if (pressed) k.inset(0.6f * d, 0.6f * d)
+        val body = when {
+            col == null -> if (pressed) 0xFF383C42.toInt() else 0xFF2C2F34.toInt()
+            lit -> col
+            else -> mix(mix(col, Color.BLACK, 0.62f), 0xFF464646.toInt(), 0.18f)
         }
-        if (pressed) k.inset(0.8f * d, 0.8f * d)
-        val cx = k.centerX(); val cy = k.top + k.height() * 0.46f
-        val radius = maxOf(k.width(), k.height()) * 0.68f
-        if (lit == null) {
-            // black rubber
-            val top = if (pressed) 0xFF24272C.toInt() else 0xFF2E3238.toInt()
-            fill.shader = RadialGradient(cx, k.top + k.height() * 0.4f, radius * 1.1f,
-                intArrayOf(top, 0xFF1C1F23.toInt(), 0xFF141619.toInt()), floatArrayOf(0f, 0.8f, 1f), Shader.TileMode.CLAMP)
-            c.drawRoundRect(k, rad, rad, fill)
-            fill.shader = null
-            line.strokeWidth = 2f * d
-            line.color = 0x8C4A4F57.toInt()
-            c.drawRoundRect(RectF(k.left + 1.5f * d, k.top + 1.5f * d, k.right - 1.5f * d, k.bottom - 1.5f * d), rad - d, rad - d, line)
-            return
-        }
-        val base: Int; val centre: Int; val mid: Int; val edge: Int; val rim: Int; val rimAlpha: Int; val rimW: Float
-        if (chosen) {
-            base = if (pressed) mix(lit, Color.BLACK, 0.12f) else lit
-            centre = mix(lit, Color.WHITE, 0.9f); mid = mix(lit, Color.WHITE, 0.55f); edge = mix(base, Color.BLACK, 0.08f)
-            rim = mix(lit, Color.WHITE, 0.75f); rimAlpha = 0xF2; rimW = 3.5f
-        } else {
-            base = mix(lit, Color.BLACK, if (pressed) 0.42f else 0.30f)
-            centre = mix(lit, Color.WHITE, 0.18f); mid = mix(base, centre, 0.5f); edge = mix(base, Color.BLACK, 0.2f)
-            rim = mix(base, Color.WHITE, 0.35f); rimAlpha = 0x80; rimW = 2.5f
-        }
-        fill.shader = RadialGradient(cx, cy, radius, intArrayOf(centre, mid, base, edge), floatArrayOf(0f, 0.35f, 0.8f, 1f), Shader.TileMode.CLAMP)
+        // body: lit = white core → full colour; unlit = matte, a little lighter in the middle
+        val ky = k.top + k.height() * (if (lit) 0.47f else 0.42f)
+        val rg = if (lit) RadialGradient(k.centerX(), ky, k.height() * 0.72f,
+            intArrayOf(mix(col!!, Color.WHITE, 0.72f), mix(col, Color.WHITE, 0.35f), col, mix(col, Color.BLACK, 0.12f)),
+            floatArrayOf(0f, 0.30f, 0.70f, 1f), Shader.TileMode.CLAMP)
+        else RadialGradient(k.centerX(), ky, k.height() * 0.75f,
+            intArrayOf(mix(body, Color.WHITE, 0.10f), body, mix(body, Color.BLACK, 0.25f)),
+            floatArrayOf(0f, 0.75f, 1f), Shader.TileMode.CLAMP)
+        // stretch the round light to the key's shape (wide keys)
+        rg.setLocalMatrix(android.graphics.Matrix().apply { setScale(k.width() / k.height(), 1f, k.centerX(), ky) })
+        fill.shader = rg
+        c.drawRoundRect(k, rad, rad, fill)
+        // silicone dome: faint sheen on top, darker towards the bottom
+        fill.shader = LinearGradient(0f, k.top, 0f, k.bottom,
+            intArrayOf(if (lit) 0x24FFFFFF else 0x1AFFFFFF, 0x00FFFFFF, if (lit) 0x1A000000 else 0x38000000),
+            floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
         c.drawRoundRect(k, rad, rad, fill)
         fill.shader = null
-        // soft light rim, like silicone
-        line.strokeWidth = rimW * d
-        line.color = (rim and 0x00FFFFFF) or (rimAlpha shl 24)
-        c.drawRoundRect(RectF(k.left + 2f * d, k.top + 2f * d, k.right - 2f * d, k.bottom - 2f * d), rad - d, rad - d, line)
-        line.strokeWidth = 1f * d
-        line.color = mix(base, Color.BLACK, 0.4f)
-        c.drawRoundRect(RectF(k.left + 0.5f * d, k.top + 0.5f * d, k.right - 0.5f * d, k.bottom - 0.5f * d), rad, rad, line)
+        // soft rim
+        line.strokeWidth = 1.4f * d
+        line.color = (mix(body, Color.WHITE, if (lit) 0.55f else 0.25f) and 0x00FFFFFF) or (if (lit) 0xB3000000.toInt() else 0x73000000)
+        c.drawRoundRect(RectF(k.left + d, k.top + d, k.right - d, k.bottom - d), rad - d, rad - d, line)
     }
 
     /** Text on a chosen (bright) key is dark; on stored keys and rubber it is light. */
     const val DARK_INK = 0xFF141414.toInt()
 
-    private class KeyDrawable(val d: Float, val lit: Int?, val pressed: Boolean, val radiusDp: Float) : Drawable() {
-        override fun draw(canvas: Canvas) = paint(canvas, RectF(bounds), d, lit, pressed, radiusDp = radiusDp)
+    private class KeyDrawable(val d: Float, val col: Int?, val chosen: Boolean, val pressed: Boolean, val radiusDp: Float) : Drawable() {
+        override fun draw(canvas: Canvas) = paint(canvas, RectF(bounds), d, col, chosen, pressed, radiusDp, inset = 5f, glow = 5f)
         override fun setAlpha(alpha: Int) {}
         override fun setColorFilter(colorFilter: ColorFilter?) {}
         @Deprecated("Deprecated in Java")
         override fun getOpacity() = PixelFormat.TRANSLUCENT
     }
 
-    /** Key background: [lit] = glow colour or null for black rubber. */
+    /** Key background: lit in [lit], or plain rubber (null) that lights up in amber while pressed. */
     fun face(ctx: Context, lit: Int?, radiusDp: Float = 8f): Drawable {
         val d = ctx.resources.displayMetrics.density
         return StateListDrawable().apply {
-            addState(intArrayOf(android.R.attr.state_pressed), KeyDrawable(d, lit, true, radiusDp))
-            addState(intArrayOf(), KeyDrawable(d, lit, false, radiusDp))
+            addState(intArrayOf(android.R.attr.state_pressed), KeyDrawable(d, lit ?: 0xFF8A919B.toInt(), true, true, radiusDp))
+            addState(intArrayOf(), KeyDrawable(d, lit, lit != null, false, radiusDp))
         }
     }
 
@@ -150,8 +141,8 @@ object Keys {
         v.isAllCaps = false
         v.typeface = android.graphics.Typeface.DEFAULT_BOLD
         val d = v.resources.displayMetrics.density
-        v.setPadding(v.paddingLeft.coerceAtLeast((10 * d).toInt()), (3 * d).toInt(),
-            v.paddingRight.coerceAtLeast((10 * d).toInt()), (4 * d).toInt())
+        v.setPadding(v.paddingLeft.coerceAtLeast((14 * d).toInt()), (3 * d).toInt(),
+            v.paddingRight.coerceAtLeast((14 * d).toInt()), (3 * d).toInt())
     }
 
     /** A colour swatch: a pad in its colour at base brightness (black = rubber); [chosen] lights it up. */
@@ -165,7 +156,7 @@ object Keys {
     }
 
     private class SwatchDrawable(val d: Float, val lit: Int?, val pressed: Boolean, val chosen: Boolean) : Drawable() {
-        override fun draw(canvas: Canvas) = paint(canvas, RectF(bounds), d, lit, pressed, dim = !chosen && !pressed)
+        override fun draw(canvas: Canvas) = paint(canvas, RectF(bounds), d, lit, chosen, pressed, inset = 5f, glow = 5f)
         override fun setAlpha(alpha: Int) {}
         override fun setColorFilter(colorFilter: ColorFilter?) {}
         @Deprecated("Deprecated in Java")
