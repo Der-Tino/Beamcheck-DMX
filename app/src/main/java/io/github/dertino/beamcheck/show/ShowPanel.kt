@@ -14,6 +14,7 @@ import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
+import android.widget.Toast
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
@@ -32,6 +33,10 @@ class ShowPanel(
     private val engine: ShowEngine,
     private val setSending: (Boolean) -> Unit,
     private val isSending: () -> Boolean,
+    /** Save the show: as TinoDMX file or QLC+ workspace. */
+    private val onSaveShow: () -> Unit = {},
+    /** Make a patch group from these fixtures. */
+    private val onAddGroup: (String, List<PatchedFixture>) -> Unit = { _, _ -> },
 ) {
     private val d = act.resources.displayMetrics.density
     private fun dp(v: Int) = (v * d).toInt()
@@ -44,8 +49,18 @@ class ShowPanel(
     private val stage = StageView(act)
     private var showStage = false
     private var gridSizeBtn: Button? = null
-    private lateinit var leftToggle: Button
+    private lateinit var viewScenes: Button
+    private lateinit var viewStage: Button
+    private lateinit var liveBtn: Button
+    private lateinit var editModeBtn: Button
     private lateinit var arrangeBtn: Button
+    private lateinit var groupBtn: Button
+    private lateinit var editBar: LinearLayout
+    private lateinit var editInfo: TextView
+    /** Edit mode: changes don't go out; tapping a pad opens it for editing. */
+    private var editMode = false
+    private var editTarget = -1
+    private var liveScene = -1
     private val hint = TextView(act).apply { alpha = 0.7f; setPadding(dp(8), dp(8), dp(8), dp(8)) }
 
     private var show: LoadedShow? = null
@@ -64,14 +79,12 @@ class ShowPanel(
     private var fan = 0.5f
 
     private lateinit var recBtn: Button
-    private lateinit var editBtn: Button
     private lateinit var tapBtn: Button
     private lateinit var outBtn: Button
     private lateinit var groupRow: LinearLayout
     private lateinit var pageBox: LinearLayout
     private val pageTabs = ArrayList<Button>()
     private var recording = false
-    private var editing = false
     private var savePending = false
     // declared before init: the pages are built while the panel is constructed
     private val forColor: (PatchedFixture) -> Boolean = { it.hasColor }
@@ -80,8 +93,16 @@ class ShowPanel(
 
     init {
         grid.onTap = { onScene(it) }
-        stage.frames = { engine.lastFrames }
-        stage.onTap = { n -> val k = "f:$n"; if (!selection.remove(k)) selection.add(k); buildGroups(); buildPage(); syncStage() }
+        grid.onLongTap = { if (editMode) editScene(it) }
+        stage.frames = { engine.previewFrames }
+        engine.onEdited = {
+            // edit mode: every change lands in the scene being edited
+            if (editMode && editTarget >= 0) scenes[editTarget]?.let { sc ->
+                sc.look = synchronized(engine.lock) { engine.look.copy() }
+                saveSoon(); act.runOnUiThread { refreshGrid() }
+            }
+        }
+        stage.onTap = { n -> toggleLamp(n) }
         stage.onMoved = { saveSoon() }
         buildGridBox()
         buildControls()
@@ -115,38 +136,109 @@ class ShowPanel(
 
     private fun buildGridBox() {
         val head = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(6), 0, dp(6), 0) }
-        leftToggle = headBtn("") { showStage = !showStage; updateLeft() }
-        head.addView(leftToggle, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
+        fun lp(w: Int = ViewGroup.LayoutParams.WRAP_CONTENT, gap: Int = 6) = LinearLayout.LayoutParams(w, dp(46)).apply { marginStart = dp(gap) }
+        // view: scenes or stage – two keys side by side
+        viewScenes = headBtn("▦ " + tr("Szenen", "Scenes")) { showStage = false; updateLeft() }
+        viewStage = headBtn("◉ " + tr("Bühne", "Stage")) { showStage = true; updateLeft() }
+        head.addView(viewScenes, lp(gap = 0)); head.addView(viewStage, lp(gap = 2))
+        // mode: live or edit
+        liveBtn = headBtn("LIVE") { setEditMode(false) }
+        editModeBtn = headBtn("✎ EDIT") { setEditMode(true) }
+        head.addView(liveBtn, lp(gap = 14)); head.addView(editModeBtn, lp(gap = 2))
         head.addView(View(act), LinearLayout.LayoutParams(0, 1, 1f))
-        recBtn = headBtn(captureLabel()) { recording = !recording; editing = false; if (showStage) { showStage = false; updateLeft() }; refreshGrid() }
-        editBtn = headBtn("✎ " + tr("Bearbeiten", "Edit")) { editing = !editing; recording = false; refreshGrid() }
-        arrangeBtn = headBtn(tr("✥ Anordnen", "✥ Arrange")) {
+        recBtn = headBtn(captureLabel()) { recording = !recording; if (showStage) { showStage = false; updateLeft() }; refreshGrid() }
+        arrangeBtn = headBtn("✥ " + tr("Anordnen", "Arrange")) {
             stage.arranging = !stage.arranging
             Keys.style(arrangeBtn, stage.arranging, Keys.CYAN)
         }
-        for (b in listOf(recBtn, editBtn, arrangeBtn)) head.addView(b, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(6) })
-        head.addView(headBtn("▦ " + tr("Raster", "Grid")) { pickGridSize() }.also { gridSizeBtn = it },
-            LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(6) })
-        head.addView(headBtn("?") { Help.show(act) },
-            LinearLayout.LayoutParams(dp(44), dp(44)).apply { marginStart = dp(6) })
-        gridBox.addView(head)
+        groupBtn = headBtn("▣+ " + tr("Gruppe", "Group")) { groupFromSelection() }
+        for (b in listOf(recBtn, arrangeBtn, groupBtn)) head.addView(b, lp())
+        head.addView(headBtn("▦") { pickGridSize() }.also { gridSizeBtn = it }, lp())
+        head.addView(headBtn("💾") { onSaveShow() }, lp())
+        head.addView(headBtn("?") { Help.show(act) }, LinearLayout.LayoutParams(dp(46), dp(46)).apply { marginStart = dp(6) })
+        gridBox.addView(HorizontalScrollView(act).apply { isHorizontalScrollBarEnabled = false; isFillViewport = true; addView(head) })
+        // edit bar: what edit mode does, and send the edited look out
+        editBar = LinearLayout(act).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(8), dp(4), dp(6), dp(2)) }
+        editInfo = TextView(act).apply { textSize = 13f; setTextColor(0xFF7FD0FF.toInt()) }
+        editBar.addView(editInfo, LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
+        editBar.addView(headBtn(tr("→ Live senden", "→ Send live")) {
+            engine.goLive(); liveScene = editTarget
+            Toast.makeText(act, tr("Jetzt live", "Now live"), Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)))
+        gridBox.addView(editBar)
         gridBox.addView(hint)
         gridBox.addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         gridBox.addView(stage, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         updateLeft()
+        updateMode()
+    }
+
+    /** Live: pads play, everything goes out. Edit: the output keeps running, you change scenes blind. */
+    private fun setEditMode(on: Boolean) {
+        if (on == editMode) return
+        editMode = on
+        recording = false
+        if (on) {
+            liveScene = activeScene
+            engine.setBlind(true)
+            editTarget = activeScene
+        } else {
+            engine.setBlind(false)
+            editTarget = -1
+            activeScene = liveScene
+        }
+        updateMode(); refreshGrid(); buildPage()
+    }
+
+    private fun updateMode() {
+        if (!::liveBtn.isInitialized) return
+        Keys.style(liveBtn, !editMode, Keys.RED)
+        Keys.style(editModeBtn, editMode, Keys.CYAN)
+        editBar.visibility = if (editMode) View.VISIBLE else View.GONE
+        editInfo.text = tr("EDIT – die Ausgabe läuft unverändert weiter. Pad = bearbeiten (wird gleich gespeichert), + = neue Szene, lange drücken = umbenennen/löschen.",
+            "EDIT – the output keeps running unchanged. Pad = edit it (saved as you go), + = new scene, long-press = rename/delete.")
+        recBtn.visibility = if (!showStage && !editMode) View.VISIBLE else View.GONE
     }
 
     /** Left side: scene pads or the stage. */
     private fun updateLeft() {
-        leftToggle.text = if (showStage) tr("◉ BÜHNE  ⇄", "◉ STAGE  ⇄") else tr("▦ SZENEN  ⇄", "▦ SCENES  ⇄")
+        Keys.style(viewScenes, !showStage, Keys.CYAN)
+        Keys.style(viewStage, showStage, Keys.CYAN)
         grid.visibility = if (showStage) View.GONE else View.VISIBLE
         stage.visibility = if (showStage) View.VISIBLE else View.GONE
-        recBtn.visibility = if (showStage) View.GONE else View.VISIBLE
-        editBtn.visibility = if (showStage) View.GONE else View.VISIBLE
+        recBtn.visibility = if (showStage || editMode) View.GONE else View.VISIBLE
         gridSizeBtn?.visibility = if (showStage) View.GONE else View.VISIBLE
         arrangeBtn.visibility = if (showStage) View.VISIBLE else View.GONE
+        groupBtn.visibility = if (showStage) View.VISIBLE else View.GONE
         if (!showStage) { stage.arranging = false; Keys.style(arrangeBtn) }
         syncStage()
+    }
+
+    /** Stage: the lamps chosen there become a patch group. */
+    private fun groupFromSelection() {
+        val fx = if (selection.isEmpty()) emptyList() else selected { true }
+        if (fx.isEmpty()) {
+            Toast.makeText(act, tr("Erst Lampen auf der Bühne antippen.", "Tap some lamps on the stage first."), Toast.LENGTH_SHORT).show(); return
+        }
+        val e = EditText(act).apply { hint = tr("Name, z. B. Front, Links, Movers", "Name, e.g. Front, Left, Movers"); inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_SENTENCES }
+        AlertDialog.Builder(act).setTitle(tr("Gruppe aus ${fx.size} Lampen", "Group of ${fx.size} lamps")).setView(e)
+            .setPositiveButton(android.R.string.ok) { _, _ ->
+                val n = e.text.toString().trim().ifEmpty { tr("Gruppe", "Group") + " ${(show?.doc?.groups?.size ?: 0) + 1}" }
+                onAddGroup(n, fx)
+            }.setNegativeButton(android.R.string.cancel, null).show()
+    }
+
+    /** A lamp tapped on the stage: on or off in the selection (also when it came in through a key). */
+    private fun toggleLamp(n: String) {
+        val k = "f:$n"
+        val inSel = selected { true }.any { it.name == n } && selection.isNotEmpty()
+        if (selection.remove(k)) { /* was single */ }
+        else if (inSel) {
+            // chosen through a key or group: break that up into single lamps, minus this one
+            val rest = selected { true }.map { it.name }.filter { it != n }
+            selection.clear(); rest.forEach { selection.add("f:$it") }
+        } else selection.add(k)
+        buildGroups(); buildPage(); syncStage()
     }
 
     private fun syncStage() {
@@ -311,12 +403,18 @@ class ShowPanel(
 
     private fun buildGroups() {
         groupRow.removeAllViews()
-        for ((key, name, _) in groups()) {
-            val on = if (key == "*") selection.isEmpty() else key in selection
+        // what is chosen, however (keys, groups or lamps on the stage) – keys light up when all their
+        // fixtures are chosen, and show "k/n" in blue when only some are
+        val chosen = if (selection.isEmpty()) emptySet() else selected { true }.map { it.name }.toSet()
+        for ((key, name, fx) in groups()) {
+            val part = if (key == "*" || key in selection) 0 else fx.count { it.name in chosen }
+            val on = if (key == "*") selection.isEmpty() else key in selection || (part == fx.size && fx.isNotEmpty())
+            val some = !on && part > 0
             groupRow.addView(Button(act).apply {
-                text = name; textSize = 15f; minHeight = 0; minimumHeight = 0
+                text = if (some) "$name  $part/${fx.size}" else name
+                textSize = 15f; minHeight = 0; minimumHeight = 0
                 setPadding(dp(14), 0, dp(14), 0)
-                Keys.style(this, on)
+                Keys.style(this, on || some, if (some) Keys.CYAN else Keys.AMBER)
                 setOnClickListener {
                     if (key == "*") selection.clear() else if (!selection.remove(key)) selection.add(key)
                     buildGroups(); buildPage(); syncStage()
@@ -510,8 +608,6 @@ class ShowPanel(
             engine.edit { l -> list.forEach { map(l).remove(it.name) } }
             buildPage()
         }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), dp(4), dp(2), 0) })
-        offRow.addView(smallBtn(tr("? Was machen die FX", "? What the FX do")) { Help.show(act, Help.Topic.values()[1 + page.coerceAtMost(2)]) },
-            LinearLayout.LayoutParams(0, dp(46), 1f).apply { setMargins(dp(2), dp(4), dp(2), 0) })
         pageBox.addView(offRow)
     }
 
@@ -558,12 +654,12 @@ class ShowPanel(
         val n = grid.cols * grid.rows
         grid.items = List(n) { i -> scenes[i]?.let { SceneGridView.Item(it.name, it.padColor(), true) } ?: SceneGridView.Item("", 0, false) }
         grid.active = activeScene
+        grid.active = if (editMode) editTarget else activeScene
         grid.recording = recording
-        grid.editing = editing
+        grid.editing = editMode
         // states by colour, never by fading the button out
         Keys.style(recBtn, recording, Keys.RED, 0xFFFF7A7A.toInt())
         recBtn.text = if (recording) "● " + tr("Pad antippen …", "Tap a pad …") else captureLabel()
-        Keys.style(editBtn, editing)
         grid.invalidate()
     }
 
@@ -576,7 +672,12 @@ class ShowPanel(
                 recording = false
                 save()
             }
-            editing -> editScene(i)
+            editMode && scenes[i] == null -> {
+                // + : new scene from what is in the editor now
+                scenes[i] = Scene("${tr("Szene", "Scene")} ${i + 1}", synchronized(engine.lock) { engine.look.copy() })
+                editTarget = i; save(); buildPage()
+            }
+            editMode -> { engine.recall(scenes[i]!!); editTarget = i; buildPage() }
             scenes[i] != null -> { engine.recall(scenes[i]!!); activeScene = i; buildPage() }
         }
         refreshGrid()
@@ -587,7 +688,13 @@ class ShowPanel(
         val e = EditText(act).apply { setText(s.name); inputType = InputType.TYPE_CLASS_TEXT }
         AlertDialog.Builder(act).setTitle(tr("Szene", "Scene") + " ${i + 1}").setView(e)
             .setPositiveButton(android.R.string.ok) { _, _ -> s.name = e.text.toString().trim().ifEmpty { s.name }; save(); refreshGrid() }
-            .setNeutralButton(tr("Löschen", "Delete")) { _, _ -> scenes[i] = null; if (activeScene == i) activeScene = -1; save(); refreshGrid() }
+            .setNeutralButton(tr("Löschen", "Delete")) { _, _ ->
+                scenes[i] = null
+                if (activeScene == i) activeScene = -1
+                if (editTarget == i) editTarget = -1
+                if (liveScene == i) liveScene = -1
+                save(); refreshGrid()
+            }
             .setNegativeButton(android.R.string.cancel, null).show()
     }
 
@@ -629,6 +736,9 @@ class ShowPanel(
     }
 
     // ------------------------------------------------------------------ show / storage
+
+    /** Scenes in pad order, for exporting. */
+    fun allScenes(): List<Scene> = scenes.filterNotNull()
 
     fun setShow(s: LoadedShow?) {
         save()

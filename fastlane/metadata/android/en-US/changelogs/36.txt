@@ -1,0 +1,4 @@
+- Show: Scenes / Stage and Live / Edit as key pairs; one ? for help
+- Edit mode: change scenes while the output keeps running; + makes new scenes; long-press = rename/delete; Send live puts the edit out
+- Stage: tapping lamps lights the matching keys (blue with k/n when partly chosen); chosen lamps move together; ▣+ Group makes a patch group
+- Save the show as TinoDMX file (.tinodmx, everything incl. settings) or as QLC+ project (.qxw); .tinodmx files can be opened again

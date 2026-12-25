@@ -114,15 +114,41 @@ class SceneGridView(ctx: Context) : View(ctx) {
         (Color.red(a) * (1 - t) + Color.red(b) * t).toInt(), (Color.green(a) * (1 - t) + Color.green(b) * t).toInt(),
         (Color.blue(a) * (1 - t) + Color.blue(b) * t).toInt())
 
+    var onLongTap: ((Int) -> Unit)? = null
+    private var downCell = -1
+    private var longFired = false
+    private val longPress = Runnable {
+        if (downCell >= 0) { longFired = true; performHapticFeedback(HapticFeedbackConstants.LONG_PRESS); onLongTap?.invoke(downCell) }
+    }
+
+    private fun cellAt(x: Float, y: Float): Int {
+        val r = RectF()
+        for (i in 0 until cols * rows) if (cell(i, r).contains(x, y)) return i
+        return -1
+    }
+
     override fun onTouchEvent(e: MotionEvent): Boolean {
-        if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
-            val r = RectF()
-            val x = e.getX(e.actionIndex); val y = e.getY(e.actionIndex)
-            for (i in 0 until cols * rows) if (cell(i, r).contains(x, y)) {
-                performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
-                onTap?.invoke(i)
-                break
+        if (!editing) {
+            // live: fire on touch down, no waiting
+            if (e.actionMasked == MotionEvent.ACTION_DOWN || e.actionMasked == MotionEvent.ACTION_POINTER_DOWN) {
+                val i = cellAt(e.getX(e.actionIndex), e.getY(e.actionIndex))
+                if (i >= 0) { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); onTap?.invoke(i) }
             }
+            return true
+        }
+        // edit: tap on release, hold = menu
+        when (e.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                downCell = cellAt(e.x, e.y); longFired = false
+                if (downCell >= 0) postDelayed(longPress, 500)
+            }
+            MotionEvent.ACTION_MOVE -> if (downCell >= 0 && cellAt(e.x, e.y) != downCell) { removeCallbacks(longPress); downCell = -1 }
+            MotionEvent.ACTION_UP -> {
+                removeCallbacks(longPress)
+                if (downCell >= 0 && !longFired) { performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); onTap?.invoke(downCell) }
+                downCell = -1
+            }
+            MotionEvent.ACTION_CANCEL -> { removeCallbacks(longPress); downCell = -1 }
         }
         return true
     }

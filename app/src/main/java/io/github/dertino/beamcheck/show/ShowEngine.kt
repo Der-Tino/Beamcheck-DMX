@@ -147,15 +147,52 @@ class ShowEngine {
 
     fun beats(now: Long = SystemClock.elapsedRealtime()) = (now - beatT0) * bpm / 60000f
 
+    /**
+     * Edit mode: the output keeps running what was live ([liveLook]); recalls and changes only go
+     * to the editor look, which the stage shows as a preview. Leaving edit mode returns to live.
+     */
+    @Volatile var blind = false
+        private set
+    private var liveLook: Look? = null
+    /** Frames of the editor look while in edit mode (the stage preview); else the output frames. */
+    @Volatile var previewFrames: Map<Int, ByteArray> = emptyMap()
+
+    fun setBlind(on: Boolean) = synchronized(lock) {
+        if (on == blind) return@synchronized
+        if (on) { liveLook = look.copy(); fadeFrom = null; blind = true }
+        else { look = liveLook ?: look; liveLook = null; fadeFrom = null; blind = false }
+    }
+
+    /** Edit mode: put the editor look on the output (and keep editing). */
+    fun goLive() = synchronized(lock) { if (blind) liveLook = look.copy() }
+
     fun recall(scene: Scene) {
         synchronized(lock) {
-            fadeFrom = if (fadeMs > 0) look else null
+            fadeFrom = if (fadeMs > 0 && !blind) look else null
             fadeStart = SystemClock.elapsedRealtime()
             look = scene.look.copy()
         }
     }
 
-    fun edit(block: (Look) -> Unit) = synchronized(lock) { fadeFrom = null; block(look) }
+    /** Called after every change made with [edit] (edit mode stores it into the scene being edited). */
+    var onEdited: (() -> Unit)? = null
+
+    fun edit(block: (Look) -> Unit) {
+        synchronized(lock) { fadeFrom = null; block(look) }
+        onEdited?.invoke()
+    }
+
+    /** Still DMX values of [l] (effects at their start), per universe – for exporting scenes. */
+    fun snapshot(l: Look): Map<Int, ByteArray> = synchronized(lock) {
+        val s = show ?: return emptyMap()
+        val ed = look
+        look = l
+        try {
+            val frames = HashMap<Int, ByteArray>()
+            for (f in s.fixtures) renderFixture(f, frames.getOrPut(f.universe) { ByteArray(512) }, 0f, 1f, null, false)
+            frames
+        } finally { look = ed }
+    }
 
     // ------------------------------------------------------------------ render
 
@@ -164,6 +201,21 @@ class ShowEngine {
             val s = show ?: return emptyMap()
             val now = SystemClock.elapsedRealtime()
             val b = beats(now)
+            if (blind) {
+                // preview of the editor look first, then the output from the live look
+                val pf = HashMap<Int, ByteArray>()
+                for (f in s.fixtures) renderFixture(f, pf.getOrPut(f.universe) { ByteArray(512) }, b, 1f, null, false)
+                previewFrames = pf
+                val ed = look
+                look = liveLook ?: ed
+                try {
+                    val frames = HashMap<Int, ByteArray>()
+                    val strobeOnB = strobe && ((now % (1000f / strobeHz).toLong().coerceAtLeast(20)) < (500f / strobeHz))
+                    for (f in s.fixtures) renderFixture(f, frames.getOrPut(f.universe) { ByteArray(512) }, b, 1f, null, strobeOnB)
+                    lastFrames = frames
+                    return frames
+                } finally { look = ed }
+            }
             val from = fadeFrom
             val k = if (from == null || fadeMs <= 0) 1f else ((now - fadeStart).toFloat() / fadeMs).coerceIn(0f, 1f)
             if (k >= 1f) fadeFrom = null
@@ -174,6 +226,7 @@ class ShowEngine {
                 renderFixture(f, frame, b, k, from, strobeOn)
             }
             lastFrames = frames
+            previewFrames = frames
             return frames
         }
     }

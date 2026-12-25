@@ -63,7 +63,9 @@ object Help {
 
     private fun general() = tr(
         """SZENEN
-Pad antippen = Szene abrufen. „Capture as scene“ und dann ein Pad antippen speichert, was gerade läuft. „Bearbeiten“: Pad antippen zum Umbenennen oder Löschen.
+Pad antippen = Szene abrufen. „Capture as scene“ und dann ein Pad antippen speichert, was gerade läuft. LIVE / EDIT: In LIVE geht alles sofort raus. In EDIT läuft die Ausgabe unverändert weiter – Pad antippen öffnet die Szene zum Bearbeiten (Änderungen werden gleich in ihr gespeichert), + auf einem leeren Pad legt eine neue an, lange drücken = umbenennen/löschen. „→ Live senden“ schickt den Stand raus.
+SZENEN / BÜHNE: Auf der Bühne Lampen antippen wählt sie aus (rechts leuchten die Tasten mit, blau mit „1/2“ wenn nur ein Teil gewählt ist). „Anordnen“ = verschieben, gewählte Lampen wandern zusammen. „▣+ Gruppe“ macht aus den gewählten Lampen eine Gruppe.
+💾 speichert die Show als TinoDMX-Datei (alles) oder als QLC+-Projekt.
 
 SO BAUST DU EINEN LOOK
 1. Unter GERÄTE wählen, welche Lampen du ändern willst (Alle, einzelne oder Gruppen – mehrere gehen). Lange drücken = nur dieses Gerät bzw. nur diese Gruppe.
@@ -82,7 +84,9 @@ TASTEN
 BLACKOUT rastet ein. NEBEL, STROBE und BLINDER wirken, solange du drückst. TAP: im Takt tippen (30–300 BPM), lange drücken = BPM eingeben.
 Ausgabe an/aus ist der Schalter „Senden“ oben rechts.""",
         """SCENES
-Tap a pad = recall the scene. “Capture as scene”, then tap a pad, stores what is running now. “Edit”: tap a pad to rename or delete it.
+Tap a pad = recall the scene. “Capture as scene”, then tap a pad, stores what is running now. LIVE / EDIT: in LIVE everything goes out at once. In EDIT the output keeps running unchanged – tap a pad to edit that scene (changes are saved into it as you go), + on an empty pad makes a new one, long-press = rename/delete. “→ Send live” puts it out.
+SCENES / STAGE: tap lamps on the stage to choose them (the keys on the right light up with them, blue with “1/2” when only some are chosen). “Arrange” = move them, chosen lamps move together. “▣+ Group” makes a group of the chosen lamps.
+💾 saves the show as TinoDMX file (everything) or as QLC+ project.
 
 BUILDING A LOOK
 1. Under FIXTURES choose which lights to change (All, single ones or groups – several at once work). Long-press = only this one.

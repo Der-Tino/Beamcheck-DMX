@@ -100,6 +100,8 @@ class StageView(ctx: Context) : View(ctx) {
     private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; textSize = 10f * d; color = 0xFFAAAAAA.toInt() }
     private var dragging: String? = null
     private var downX = 0f; private var downY = 0f; private var moved = false
+    /** Lamps moved together (all chosen ones when you drag a chosen lamp), with where they started. */
+    private var dragSet: Map<String, Pair<Float, Float>> = emptyMap()
 
     private val ticker = object : Runnable {
         override fun run() { invalidate(); if (isAttachedToWindow && visibility == VISIBLE) postDelayed(this, 40) }
@@ -181,12 +183,19 @@ class StageView(ctx: Context) : View(ctx) {
             MotionEvent.ACTION_DOWN -> {
                 parent?.requestDisallowInterceptTouchEvent(true)
                 dragging = hit(e.x, e.y); downX = e.x; downY = e.y; moved = false
+                val n = dragging
+                dragSet = if (n == null) emptyMap() else (if (n in selected) selected else setOf(n)).mapNotNull { k -> pos[k]?.let { k to it } }.toMap()
             }
             MotionEvent.ACTION_MOVE -> {
                 val n = dragging ?: return true
                 if (!arranging) return true
                 if (hypot(e.x - downX, e.y - downY) > 8f * d) moved = true
-                if (moved) { pos[n] = (e.x / width).coerceIn(0.03f, 0.97f) to (e.y / height).coerceIn(0.05f, 0.9f); invalidate() }
+                if (moved) {
+                    val dx = (e.x - downX) / width; val dy = (e.y - downY) / height
+                    for ((k, p0) in dragSet) pos[k] = (p0.first + dx).coerceIn(0.03f, 0.97f) to (p0.second + dy).coerceIn(0.05f, 0.9f)
+                    if (n !in dragSet) pos[n] = (e.x / width).coerceIn(0.03f, 0.97f) to (e.y / height).coerceIn(0.05f, 0.9f)
+                    invalidate()
+                }
             }
             MotionEvent.ACTION_UP -> {
                 val n = dragging

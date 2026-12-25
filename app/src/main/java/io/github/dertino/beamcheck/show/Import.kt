@@ -39,7 +39,7 @@ class Importer(private val ctx: Context, private val store: ConfigStore) {
         val stem = name.substringBeforeLast('.')
         val r = Result()
         when {
-            ext == "zip" -> importZip(stem, bytes, r)
+            ext == "zip" || ext == "tinodmx" -> importZip(stem, bytes, r)
             ext == PatchFile.EXT -> r.patch = importPatchText(stem, String(bytes, Charsets.UTF_8), r)
             ext == "qxw" -> importWorkspace(stem, String(bytes, Charsets.UTF_8), r)
             ext == "qxf" -> {
@@ -57,8 +57,8 @@ class Importer(private val ctx: Context, private val store: ConfigStore) {
                 File(store.fixturesDir, "$id.fixture").writeText(text)
                 r.lines.add(msg("Fixture „$stem“ übernommen", "Fixture “$stem” added"))
             }
-            else -> throw IllegalArgumentException(msg("$name: unbekanntes Format (.dmxpatch, .fixture, .qxf, .qxw, .zip)",
-                "$name: unknown format (.dmxpatch, .fixture, .qxf, .qxw, .zip)"))
+            else -> throw IllegalArgumentException(msg("$name: unbekanntes Format (.tinodmx, .dmxpatch, .fixture, .qxf, .qxw, .zip)",
+                "$name: unknown format (.tinodmx, .dmxpatch, .fixture, .qxf, .qxw, .zip)"))
         }
         return r
     }

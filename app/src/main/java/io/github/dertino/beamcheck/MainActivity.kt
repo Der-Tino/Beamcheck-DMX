@@ -344,7 +344,9 @@ class MainActivity : Activity() {
     private fun setupShow() {
         config = ConfigStore(this)
         io.github.dertino.beamcheck.show.Demo.ensure(this, config)
-        showPanel = ShowPanel(this, showEngine, setSending = { on -> sendSwitch.isChecked = on }, isSending = { sendSwitch.isChecked })
+        showPanel = ShowPanel(this, showEngine, setSending = { on -> sendSwitch.isChecked = on }, isSending = { sendSwitch.isChecked },
+            onSaveShow = { saveShowAs() },
+            onAddGroup = { name, fx -> addPatchGroup(name, fx) })
         patchPanel = PatchPanel(this, config, onChanged = { loadPatch(it) }, requestImport = { pickImport() }, onOutputs = { applyOutputs() })
         applyOutputs()
         findViewById<android.widget.FrameLayout>(R.id.showPage).addView(showPanel.root)
@@ -1038,6 +1040,12 @@ class MainActivity : Activity() {
     private fun faderJson(): String = JSONObject().apply {
         put("universe", universeEdit.text.toString())
         put("layout", FaderGroup.listToJson(faderGroups))
+        // every app setting (target IP, tabs, monitor, scope …) so a .tinodmx file brings them along
+        put("settings", JSONObject().apply {
+            for ((k, v) in prefs.all) if (k != KEY_PRESETS && k != KEY_LAMPS) when (v) {
+                is String, is Boolean, is Int, is Long, is Float -> put(k, JSONObject().put("t", v.javaClass.simpleName).put("v", v))
+            }
+        })
         put("rows", rowsString())
         put("lamps", Lamp.listToJson(lamps))
         put("presets", loadPresetList())
@@ -1065,6 +1073,23 @@ class MainActivity : Activity() {
                 for (l in incoming) if (lamps.none { it.address == l.address && it.name == l.name }) { lamps.add(l); lampsAdded++ }
             }
             if (lampsAdded > 0) { saveLamps(); renderLamps(); pushDmx() }
+            // settings and fader layout from a TinoDMX show file
+            o.optJSONObject("settings")?.let { st ->
+                val ed = prefs.edit()
+                for (k in st.keys()) {
+                    val e = st.optJSONObject(k) ?: continue
+                    when (e.optString("t")) {
+                        "String" -> ed.putString(k, e.optString("v"))
+                        "Boolean" -> ed.putBoolean(k, e.optBoolean("v"))
+                        "Integer", "Int" -> ed.putInt(k, e.optInt("v"))
+                        "Long" -> ed.putLong(k, e.optLong("v"))
+                        "Float" -> ed.putFloat(k, e.optDouble("v").toFloat())
+                    }
+                }
+                ed.apply()
+                restoreState()
+            }
+            o.optJSONArray("layout")?.let { a -> FaderGroup.listFromJson(a.toString())?.let { faderGroups = it; applyFaderLayout() } }
             getString(R.string.backup_fader_merged, added, lampsAdded)
         } catch (e: Exception) { "⚠ fader: ${e.message}" }
     }
@@ -1090,6 +1115,61 @@ class MainActivity : Activity() {
                 startActivity(Intent.createChooser(send, getString(R.string.backup_share)))
             }
         }.start()
+    }
+
+    /** Show page 💾: the whole show as TinoDMX file (everything) or as QLC+ workspace (patch, groups, scenes). */
+    private fun saveShowAs() {
+        val opts = arrayOf(
+            tr("TinoDMX-Show (.tinodmx) – alles: Patch, Szenen mit Effekten, Bühne, Fader, Einstellungen",
+                "TinoDMX show (.tinodmx) – everything: patch, scenes with effects, stage, faders, settings"),
+            tr("QLC+ Projekt (.qxw) – Patch, Gruppen, Szenen (Effekte als Standbild)",
+                "QLC+ project (.qxw) – patch, groups, scenes (effects as a still)"),
+        )
+        AlertDialog.Builder(this).setTitle(tr("Show speichern", "Save show")).setItems(opts) { _, w ->
+            showPanel.save()
+            val stamp = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT).format(java.util.Date())
+            val base = (currentShow?.name?.ifBlank { null } ?: "Show").replace(Regex("[^A-Za-z0-9 _.-]"), "")
+            if (w == 0) {
+                val fj = faderJson()
+                Thread {
+                    val bytes = try { Backup.build(this, config, fj) } catch (e: Exception) { null }
+                    runOnUiThread { saveBytes(bytes, "$base-$stamp.tinodmx", "application/octet-stream") }
+                }.start()
+            } else {
+                val s = currentShow ?: run { Toast.makeText(this, tr("Kein Patch geladen", "No patch loaded"), Toast.LENGTH_SHORT).show(); return@setItems }
+                val scenes = showPanel.allScenes()
+                Thread {
+                    val bytes = try { io.github.dertino.beamcheck.show.Export.qxw(this, s, scenes, showEngine).toByteArray() } catch (e: Exception) { null }
+                    runOnUiThread { saveBytes(bytes, "$base-$stamp.qxw", "application/xml") }
+                }.start()
+            }
+        }.show()
+    }
+
+    private fun saveBytes(bytes: ByteArray?, name: String, mime: String) {
+        pendingSave = bytes ?: run { Toast.makeText(this, tr("Konnte nicht erstellt werden", "Could not be created"), Toast.LENGTH_LONG).show(); return }
+        val i = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE); type = mime; putExtra(Intent.EXTRA_TITLE, name)
+        }
+        @Suppress("DEPRECATION")
+        startActivityForResult(i, REQ_SAVE)
+    }
+
+    /** Stage: chosen lamps become a group in the patch. */
+    private fun addPatchGroup(name: String, fx: List<io.github.dertino.beamcheck.show.PatchedFixture>) {
+        val s = currentShow ?: return
+        val doc = config.readPatch(s.name)
+        val members = ArrayList<io.github.dertino.beamcheck.show.GroupMember>()
+        for ((ei, e) in doc.entries.withIndex()) {
+            val mine = s.fixtures.filter { it.entry == ei }
+            val on = mine.filter { it in fx }.map { it.instance + 1 }
+            if (on.isEmpty()) continue
+            members.add(io.github.dertino.beamcheck.show.GroupMember(e.name, 1, if (on.size == mine.size) emptyList() else on))
+        }
+        doc.groups.add(io.github.dertino.beamcheck.show.Group(name, members))
+        config.writePatch(s.name, doc)
+        loadPatch(s.name)
+        Toast.makeText(this, tr("Gruppe „$name“ angelegt", "Group “$name” created"), Toast.LENGTH_SHORT).show()
     }
 
     /** Save into Downloads (or anywhere) with Android's file dialog. */
